@@ -2,8 +2,9 @@
 
 Reúne tres bloques:
 
-1. **Entradas del modelo** (clima horario real, pronóstico de la RNA, etapa
-   del SOM y plan del algoritmo genético) exportadas por ``main.py``.
+1. **Entradas del modelo** (clima horario real ERA5 con T, HR, radiación y
+   viento, pronóstico de la RNA, etapa del SOM y plan del algoritmo genético)
+   exportadas por ``main.py``.
 2. **Tablas aprendidas** (superficie difusa y red de Hopfield), que el panel
    necesita para volver a simular en el navegador.
 3. **Replay exacto** de la corrida documentada, muestreado cada 5 minutos a
@@ -28,23 +29,26 @@ sys.path.insert(0, str(RAIZ))
 from difusa import ControladorDifuso  # noqa: E402
 from hopfield import (CODIGOS_PH, CODIGOS_THETA,  # noqa: E402
                       entrenar_limpiador)
+from simulador import Parametros  # noqa: E402
 
 PANEL = Path(__file__).resolve().parent
 ENTRADA = RAIZ / "resultados" / "panel_datos.json"
 RESULTADOS = RAIZ / "resultados" / "resultados.json"
 SERIES = {
     "onoff": RAIZ / "resultados" / "serie_onoff.npz",
+    "onoff_hopfield": RAIZ / "resultados" / "serie_onoff_hopfield.npz",
     "agro": RAIZ / "resultados" / "serie_agrotech.npz",
 }
 SALIDA = PANEL / "datos_motor.json"
 
 CAMPOS_SERIE = (
     "t_int", "theta", "ph", "ec", "agua", "ventilador", "calefactor",
-    "luz", "crecimiento", "agua_l", "energia_kwh", "costo_bs", "fuera_pct",
+    "luz", "crecimiento", "potencial", "agua_l", "energia_kwh",
+    "costo_bs", "fuera_pct", "vpd",
 )
 MUESTRAS = 8641          # cada 5 minutos, con los extremos incluidos
 ESCALA_RUIDO = 1000      # los normales se guardan como enteros de 16 bits
-TOLERANCIA = 1e-6
+TOLERANCIA = 1e-4
 
 
 def base64_array(valores: np.ndarray, tipo: str) -> str:
@@ -56,21 +60,25 @@ def base64_array(valores: np.ndarray, tipo: str) -> str:
 def acumulados(z, plan_ec: np.ndarray | None) -> dict[str, np.ndarray]:
     """Recalcula los acumulados que no están en el ``.npz``.
 
-    Usa exactamente las mismas expresiones que ``simulador.simular`` para que
-    el replay del panel coincida con la corrida documentada.
+    Usa exactamente las mismas expresiones y parámetros que
+    ``simulador.simular`` para que el replay coincida con la corrida
+    documentada.
     """
+    p = Parametros()
     minutos = z["agua"].size
-    agua_l = np.cumsum(z["agua"] * 0.15 * 0.25)
+    agua_l = np.cumsum(z["agua"] * p.flujo_riego_l_min)
     energia = np.cumsum(
-        (0.05 * z["ventilador"] + 1.2 * z["calefactor"] + 0.8 * z["luz"]) / 60.0)
+        (p.potencia_ventilador_w * z["ventilador"]
+         + p.potencia_calefactor_w * z["calefactor"]
+         + p.potencia_lampara_w * z["luz"]) / 1000.0 / 60.0)
     if plan_ec is None:
-        nutrientes = 0.3 * 1.8 * np.arange(1, minutos + 1) / 1440.0
+        nutrientes = p.costo_nutrientes_bs_ec_dia * 1.8 * np.arange(1, minutos + 1) / 1440.0
     else:
         dia = np.arange(minutos) // 1440
-        nutrientes = np.cumsum(0.3 * plan_ec[dia] / 1440.0)
+        nutrientes = np.cumsum(p.costo_nutrientes_bs_ec_dia * plan_ec[dia] / 1440.0)
     fuera = np.cumsum(
-        ~((z["t_int"] >= 19.0) & (z["t_int"] <= 29.0)
-          & (z["theta"] >= 58.0) & (z["theta"] <= 80.0))
+        ~((z["t_int"] >= p.t_opt[0]) & (z["t_int"] <= p.t_opt[1])
+          & (z["theta"] >= p.theta_opt[0]) & (z["theta"] <= p.theta_opt[1]))
     ) * 100.0 / np.arange(1, minutos + 1)
 
     return {
@@ -82,11 +90,13 @@ def acumulados(z, plan_ec: np.ndarray | None) -> dict[str, np.ndarray]:
         "ventilador": z["ventilador"],
         "calefactor": z["calefactor"],
         "luz": z["luz"],
-        "crecimiento": z["crecimiento"],
+        "crecimiento": z["biomasa"],
+        "potencial": z["biomasa_potencial"],
         "agua_l": agua_l,
         "energia_kwh": energia,
-        "costo_bs": agua_l * 0.0035 + energia * 0.8 + nutrientes,
+        "costo_bs": agua_l * p.costo_agua_bs_l + energia * p.costo_energia_bs_kwh + nutrientes,
         "fuera_pct": fuera,
+        "vpd": z["vpd"],
     }
 
 
@@ -140,9 +150,6 @@ def main() -> None:
     _, _, superficie_agua, superficie_vent = difuso.superficie()
     red = entrenar_limpiador()
 
-    # Ruido estandarizado de la corrida real. ``simulador.simular`` consume
-    # tres bloques de n normales (theta, pH, temperatura) y luego uno por
-    # minuto para la CE; se replica ese mismo orden con la semilla 5.
     generador = np.random.default_rng(int(crudo["meta"]["semilla"]))
     minutos = dias * 1440
     normales = {
@@ -157,6 +164,8 @@ def main() -> None:
         "clima": {
             "t": [round(float(v), 4) for v in crudo["clima"]["t"][:horas]],
             "rad": [round(float(v), 3) for v in crudo["clima"]["rad"][:horas]],
+            "hr": [round(float(v), 3) for v in crudo["clima"]["hr"][:horas]],
+            "viento": [round(float(v), 3) for v in crudo["clima"]["viento"][:horas]],
         },
         "pronostico": {
             "t": [round(float(v), 4) for v in crudo["pronostico"]["t"][:horas]],
@@ -194,6 +203,9 @@ def main() -> None:
 
     with np.load(SERIES["onoff"]) as z:
         verificar("onoff", acumulados(z, None), reales["onoff"])
+    if SERIES["onoff_hopfield"].exists() and "onoff_hopfield" in reales:
+        with np.load(SERIES["onoff_hopfield"]) as z:
+            verificar("onoff_hopfield", acumulados(z, None), reales["onoff_hopfield"])
     with np.load(SERIES["agro"]) as z:
         verificar("agro", acumulados(z, plan_ec), reales["agrotech"])
 

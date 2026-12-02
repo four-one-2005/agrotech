@@ -47,6 +47,8 @@
       clima: {
         t: Float64Array.from(CRUDO.clima.t),
         rad: Float64Array.from(CRUDO.clima.rad),
+        hr: Float64Array.from(CRUDO.clima.hr),
+        viento: Float64Array.from(CRUDO.clima.viento),
       },
       pronostico: {
         t: Float64Array.from(CRUDO.pronostico.t),
@@ -176,7 +178,10 @@
     for (const campo of M.CAMPOS_SERIE) {
       salida[campo] = serie[campo][bajo] * (1 - mezcla) + serie[campo][alto] * mezcla;
     }
-    salida.rendimiento = (100 * salida.crecimiento) / (0.012 * dias);
+    salida.rendimiento = salida.potencial > 1e-9
+      ? (100 * salida.crecimiento) / salida.potencial
+      : 0;
+    salida.kg_m2 = salida.crecimiento / M.PARAMETROS.fraccion_seca / 1000;
     return salida;
   }
 
@@ -236,7 +241,7 @@
       panel.ultimo.tinte = claveTinte;
     }
 
-    const escala = (0.55 + 2.2 * valores.crecimiento).toFixed(3);
+    const escala = (0.55 + 0.8 * limitar(valores.crecimiento / 120, 0, 1)).toFixed(3);
     if (panel.ultimo.plantas !== escala) {
       panel.plantas.setAttribute(
         "transform", `translate(0 126) scale(1 ${escala}) translate(0 -126)`);
@@ -281,10 +286,11 @@
       panel.ultimo.colorHum = colorHum;
     }
 
-    escribir(panel.agua, `${numero(valores.agua_l)} L`);
+    escribir(panel.agua, `${valores.agua_l >= 1000 ? entero(valores.agua_l) : numero(valores.agua_l)} L`);
     escribir(panel.energia, `${numero(valores.energia_kwh)} kWh`);
     escribir(panel.costo, `${numero(valores.costo_bs)} Bs`);
     escribir(panel.rendimiento, `${numero(valores.rendimiento)} %`);
+    panel.rendimiento.title = `Cosecha estimada: ${numero(valores.kg_m2, 2)} kg/m²`;
     escribir(panel.fuera, `${numero(valores.fuera_pct)} %`);
 
     for (const elemento of panel.actuadores) {
@@ -362,6 +368,13 @@
       minimo: 10,
       maximo: 45,
       banda: () => parametrosActuales.tOpt,
+    },
+    vpd: {
+      titulo: "Déficit de presión de vapor (VPD, kPa)",
+      minimo: 0,
+      maximo: 3.6,
+      banda: () => [0.4, 1.4],
+      decimales: 1,
     },
     costo_bs: {
       titulo: "Costo acumulado",
@@ -452,7 +465,7 @@
       ctx.globalAlpha = k === 0 ? 0.9 : 0.5;
       ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.fillText(entero(valor), margen.izq - 7, fila);
+      ctx.fillText(config.decimales ? numero(valor) : entero(valor), margen.izq - 7, fila);
     }
 
     /* Banda óptima. */
@@ -676,9 +689,9 @@
     const insignia = $("#insignia-modo");
     const nota = $("#nota-modo");
     if (estado.modo === "real") {
-      insignia.textContent = "Datos reales";
+      insignia.textContent = "Clima real · documentada";
       insignia.className = "insignia insignia-real";
-      nota.textContent = "Corrida documentada del 1 al 30 de noviembre de 2025";
+      nota.textContent = "Noviembre de 2026 · ERA5 auditado con estación Viru Viru (SLVR)";
     } else {
       insignia.textContent = "Simulación en vivo";
       insignia.className = "insignia insignia-lab";
@@ -881,7 +894,7 @@
     actualizarBandas(leerOpciones());
     actualizarInsignia();
     render();
-    estadoListo("Datos reales cargados · 30 días documentados");
+    estadoListo("Corrida documentada cargada · nov 2026 (ERA5)");
   }
 
   /* ------------------------------------------------------------------ */
@@ -1006,7 +1019,7 @@
     actualizarSalidas();
     actualizarInsignia();
     refrescarColores();
-    estadoListo("Datos reales cargados · 30 días documentados");
+    estadoListo("Corrida documentada cargada · nov 2026 (ERA5)");
     render();
 
     conectarEventos();

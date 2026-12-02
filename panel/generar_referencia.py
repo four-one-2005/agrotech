@@ -36,9 +36,10 @@ def decodificar(texto: str, tipo) -> np.ndarray:
 
 
 def totales(resultado: dict) -> dict:
-    claves = ("agua_l", "energia_kwh", "costo_agua_bs", "costo_energia_bs",
+    claves = ("agua_l", "agua_drenada_l", "et_total_mm", "vpd_medio_kpa",
+              "energia_kwh", "costo_agua_bs", "costo_energia_bs",
               "costo_nutrientes_bs", "costo_total_bs", "rendimiento",
-              "tiempo_fuera_rango_pct", "tiempo_humedad_optima_pct")
+              "kg_m2", "tiempo_fuera_rango_pct", "tiempo_humedad_optima_pct")
     return {k: float(resultado[k]) for k in claves}
 
 
@@ -52,14 +53,18 @@ def main() -> None:
     p.sigma_t = 0.0
     p.sigma_ec = 0.0
 
-    clima = Clima(np.asarray(datos["clima"]["t"]),
-                  np.asarray(datos["clima"]["rad"]))
+    clima = Clima(
+        np.asarray(datos["clima"]["t"]),
+        np.asarray(datos["clima"]["rad"]),
+        np.asarray(datos["clima"]["hr"]),
+        np.asarray(datos["clima"]["viento"]),
+    )
     pron_t = np.repeat(np.asarray(datos["pronostico"]["t"]), 60)
     pron_r = np.repeat(np.asarray(datos["pronostico"]["rad"]), 60)
     etapa = np.asarray(datos["etapa"], dtype=int)
     plan_ec = np.asarray(datos["plan"]["ec"])
     plan_luz = np.asarray(datos["plan"]["luz"])
-    rad_min = clima.por_minuto(dias * MINUTOS_DIA)[1]
+    rad_min = clima.por_minuto(dias * MINUTOS_DIA)["rad"]
 
     difuso = ControladorDifuso(resolucion=41)
 
@@ -68,9 +73,6 @@ def main() -> None:
         ControlAgroTech(difuso, pron_t, pron_r, rad_min, plan_ec, plan_luz, etapa),
         clima, dias=dias, p=p, semilla=5)
 
-    # Segundo escenario: otro umbral de luz y de CE en el control fijo, otras
-    # bandas óptimas y otros costos. Sirve para validar el camino que usa el
-    # laboratorio cuando el usuario mueve los controles.
     p_alt = Parametros()
     p_alt.sigma_theta = 0.0
     p_alt.sigma_ph = 0.0
@@ -88,7 +90,6 @@ def main() -> None:
         ControlAgroTech(difuso, pron_t, pron_r, rad_min, plan_ec, plan_luz, etapa),
         clima, dias=dias, p=p_alt, semilla=5)
 
-    # Superficie difusa: puntos repartidos por el universo de discurso.
     generador = np.random.default_rng(21)
     puntos = np.column_stack([
         generador.uniform(20.0, 100.0, 60),
@@ -100,7 +101,6 @@ def main() -> None:
         agua_difusa.append(float(agua))
         vent_difusa.append(float(ventilador))
 
-    # Limpiador de Hopfield con orden secuencial (el que replica el panel).
     red = entrenar_limpiador()
     limpiador = LimpiadorLecturas(red, modo_orden="secuencial")
     indice = np.arange(300)

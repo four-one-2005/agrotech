@@ -22,13 +22,13 @@
     </span>
     <div class="marca-texto">
       <h1>AgroTech <span>laboratorio</span></h1>
-      <p>30 días de clima real · reglas fijas frente a IA</p>
+      <p>Clima ERA5 de Santa Cruz · nov 2026 · reglas fijas frente a la IA</p>
     </div>
   </div>
 
   <div class="modo-caja" aria-live="polite">
-    <span id="insignia-modo" class="insignia insignia-real">Datos reales</span>
-    <small id="nota-modo">Corrida documentada del 1 al 30 de noviembre de 2025</small>
+    <span id="insignia-modo" class="insignia insignia-real">Clima real · documentada</span>
+    <small id="nota-modo">Noviembre de 2026 · ERA5 auditado con estación Viru Viru (SLVR)</small>
   </div>
 
   <div class="reproductor">
@@ -95,6 +95,7 @@
         <div class="variables" role="group" aria-label="Variable del gráfico">
           <button type="button" data-variable="theta" class="activa">Humedad</button>
           <button type="button" data-variable="t_int">Temperatura</button>
+          <button type="button" data-variable="vpd">VPD</button>
           <button type="button" data-variable="costo_bs">Costo</button>
         </div>
       </header>
@@ -144,7 +145,7 @@
 
     <div class="acciones">
       <button id="btn-ejecutar" class="boton primario" type="button">Ejecutar prueba</button>
-      <button id="btn-reiniciar-lab" class="boton" type="button">Volver a los datos reales</button>
+      <button id="btn-reiniciar-lab" class="boton" type="button">Volver a corrida documentada</button>
     </div>
 
     <section class="grupo">
@@ -217,7 +218,7 @@
 </main>
 
 <footer class="pie">
-  <p><strong>Datos:</strong> clima horario real de Santa Cruz de la Sierra (Open-Meteo, noviembre de 2025) y resultados de la corrida documentada en <code>resultados.json</code>.</p>
+  <p><strong>Datos:</strong> clima horario ERA5 de Santa Cruz de la Sierra vía Open-Meteo (noviembre de 2026), auditado contra la estación Viru Viru (SLVR, sesgo −0,79 °C), y corrida documentada en <code>resultados.json</code>.</p>
   <p><strong>Motor:</strong> __VALIDACION__</p>
   <p><strong>Teclas:</strong> espacio reproduce o pausa · ← → mueven un día · 1 a 4 cambian la velocidad · R reinicia · F activa el modo presentación.</p>
 </footer>

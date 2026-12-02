@@ -55,18 +55,20 @@ def describir(reporte: dict) -> str:
         return f"{valor:.2f}".replace(".", ",")
 
     nucleo = maximos["nucleo"]
+    esp_agua = numero(reporte["reproduccion_real"]["esperado_agua_onoff"])
+    esp_costo = numero(reporte["reproduccion_real"]["esperado_costo_agro"])
     return (
-        "traducción fiel de simulador.py, difusa.py y hopfield.py validada "
-        f"contra Python: diferencia máxima de {cifra(nucleo)} en los 18 "
+        "traducción fiel de simulador.py (balance térmico + FAO-56), difusa.py y hopfield.py validada "
+        f"contra Python: diferencia máxima de {cifra(nucleo)} en los 26 "
         f"totales del escenario documentado y de "
-        f"{cifra(maximos['alternativa'])} en los 18 del escenario "
+        f"{cifra(maximos['alternativa'])} en los 26 del escenario "
         f"alternativo (otros umbrales, bandas y costos), "
         f"{cifra(maximos['difusa'])} en la superficie difusa y "
         f"{cifra(maximos['limpiador'])} en el limpiador de Hopfield. "
         f"Reproducción de la corrida documentada: "
         f"{numero(reporte['reproduccion_real']['agua_onoff'])} L de agua y "
         f"{numero(reporte['reproduccion_real']['costo_agro'])} Bs de costo, "
-        f"frente a 87,75 L y 79,78 Bs del documento."
+        f"frente a {esp_agua} L y {esp_costo} Bs del documento."
     )
 
 

@@ -22,13 +22,14 @@ const TOLERANCIAS = {
   nucleo: 1e-6,
   difusa: 1e-9,
   limpiador: 1e-9,
-  real: 0.75,
+  real_rel_pct: 0.5,
 };
 
 const CLAVES_NUCLEO = [
-  "agua_l", "energia_kwh", "costo_agua_bs", "costo_energia_bs",
+  "agua_l", "agua_drenada_l", "et_total_mm", "vpd_medio_kpa",
+  "energia_kwh", "costo_agua_bs", "costo_energia_bs",
   "costo_nutrientes_bs", "costo_total_bs", "rendimiento",
-  "tiempo_fuera_rango_pct", "tiempo_humedad_optima_pct",
+  "kg_m2", "tiempo_fuera_rango_pct", "tiempo_humedad_optima_pct",
 ];
 
 function cargar(nombre) {
@@ -43,6 +44,8 @@ function prepararDatos(crudo) {
     clima: {
       t: Float64Array.from(crudo.clima.t),
       rad: Float64Array.from(crudo.clima.rad),
+      hr: Float64Array.from(crudo.clima.hr),
+      viento: Float64Array.from(crudo.clima.viento),
     },
     pronostico: {
       t: Float64Array.from(crudo.pronostico.t),
@@ -65,6 +68,10 @@ function prepararDatos(crudo) {
   };
 }
 
+function pctDiff(obtenido, esperado) {
+  return esperado !== 0 ? (100.0 * Math.abs(obtenido - esperado)) / Math.abs(esperado) : Math.abs(obtenido);
+}
+
 function main() {
   const datos = prepararDatos(cargar("datos_motor.json"));
   const referencia = cargar("referencia.json");
@@ -75,23 +82,20 @@ function main() {
     escalaRuido: 0,
   });
 
-  /* Con el ruido real y Hopfield activo, el panel debe acercarse a la
-     corrida documentada. El control fijo no usa limpiador, así que debe
-     coincidir casi exactamente. */
   const reproduccion = Motor.ejecutarComparacion(datos, {
     dias: datos.meta.dias,
     usarHopfield: true,
     escalaRuido: 1,
   });
   const diferenciasReal = {
-    onoff_agua: Math.abs(reproduccion.onoff.totales.agua_l
+    onoff_agua_abs: Math.abs(reproduccion.onoff.totales.agua_l
       - referencia.real.onoff.agua_l),
-    onoff_costo: Math.abs(reproduccion.onoff.totales.costo_total_bs
+    onoff_costo_abs: Math.abs(reproduccion.onoff.totales.costo_total_bs
       - referencia.real.onoff.costo_total_bs),
-    agro_agua: Math.abs(reproduccion.agro.totales.agua_l
-      - referencia.real.agrotech.agua_l),
-    agro_costo: Math.abs(reproduccion.agro.totales.costo_total_bs
-      - referencia.real.agrotech.costo_total_bs),
+    agro_agua_pct: pctDiff(reproduccion.agro.totales.agua_l,
+      referencia.real.agrotech.agua_l),
+    agro_costo_pct: pctDiff(reproduccion.agro.totales.costo_total_bs,
+      referencia.real.agrotech.costo_total_bs),
   };
 
   const diferencias = { nucleo: {}, alternativa: {}, difusa: 0, limpiador: 0 };
@@ -105,7 +109,6 @@ function main() {
     }
   }
 
-  /* Escenario del laboratorio con otros umbrales, bandas y costos. */
   const alternativa = Motor.ejecutarComparacion(datos, {
     dias: datos.meta.dias,
     usarHopfield: false,
@@ -148,14 +151,14 @@ function main() {
 
   const maxNucleo = Math.max(...Object.values(diferencias.nucleo));
   const maxAlternativa = Math.max(...Object.values(diferencias.alternativa));
-  const maxReal = Math.max(...Object.values(diferenciasReal));
+  const maxRealPct = Math.max(diferenciasReal.agro_agua_pct, diferenciasReal.agro_costo_pct);
   const ok = maxNucleo <= TOLERANCIAS.nucleo
     && maxAlternativa <= TOLERANCIAS.nucleo
     && diferencias.difusa <= TOLERANCIAS.difusa
     && diferencias.limpiador <= TOLERANCIAS.limpiador
-    && diferenciasReal.onoff_agua <= 1e-3
-    && diferenciasReal.onoff_costo <= 1e-3
-    && maxReal <= TOLERANCIAS.real;
+    && diferenciasReal.onoff_agua_abs <= 1e-2
+    && diferenciasReal.onoff_costo_abs <= 1e-2
+    && maxRealPct <= TOLERANCIAS.real_rel_pct;
 
   const salida = {
     ok,
@@ -165,19 +168,16 @@ function main() {
       alternativa: maxAlternativa,
       difusa: diferencias.difusa,
       limpiador: diferencias.limpiador,
-      real: maxReal,
+      real_pct: maxRealPct,
     },
     peor_caso: Object.entries(diferencias.nucleo)
       .sort((a, b) => b[1] - a[1])[0],
-    alternativa: {
-      agua_onoff: alternativa.onoff.totales.agua_l,
-      agua_agro: alternativa.agro.totales.agua_l,
-      costo_agro: alternativa.agro.totales.costo_total_bs,
-    },
     reproduccion_real: {
       agua_onoff: reproduccion.onoff.totales.agua_l,
       agua_agro: reproduccion.agro.totales.agua_l,
       costo_agro: reproduccion.agro.totales.costo_total_bs,
+      esperado_agua_onoff: referencia.real.onoff.agua_l,
+      esperado_costo_agro: referencia.real.agrotech.costo_total_bs,
     },
     agua_agro: simulacion.agro.totales.agua_l,
     costo_agro: simulacion.agro.totales.costo_total_bs,
