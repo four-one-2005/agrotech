@@ -1,0 +1,17 @@
+# Entornos virtuales
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Sistema
+Thumbs.db
+Desktop.ini
+*.log
+
+# Archivos temporales de Word
+~$*
