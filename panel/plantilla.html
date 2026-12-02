@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Panel interactivo de AgroTech: gemelo digital de un invernadero hidropónico con cinco técnicas de inteligencia artificial.">
+<title>AgroTech · Gemelo digital del invernadero</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+
+<a class="saltar" href="#laboratorio">Saltar al laboratorio</a>
+
+<header class="cabecera">
+  <div class="marca">
+    <span class="marca-icono" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21V9"></path>
+        <path d="M12 12C12 7 8 4 4 4c0 5 3 8 8 8Z"></path>
+        <path d="M12 9c0-4 3-6 7-6 0 4-3 6-7 6Z"></path>
+      </svg>
+    </span>
+    <div class="marca-texto">
+      <h1>AgroTech <span>laboratorio</span></h1>
+      <p>30 días de clima real · reglas fijas frente a IA</p>
+    </div>
+  </div>
+
+  <div class="modo-caja" aria-live="polite">
+    <span id="insignia-modo" class="insignia insignia-real">Datos reales</span>
+    <small id="nota-modo">Corrida documentada del 1 al 30 de noviembre de 2025</small>
+  </div>
+
+  <div class="reproductor">
+    <button id="btn-play" class="boton icono" type="button" aria-label="Reproducir" title="Reproducir (espacio)">
+      <span id="icono-play" aria-hidden="true">▶</span>
+    </button>
+    <div class="velocidades" role="group" aria-label="Velocidad de reproducción">
+      <button type="button" data-velocidad="0.5">0,5×</button>
+      <button type="button" data-velocidad="1" class="activa">1×</button>
+      <button type="button" data-velocidad="2">2×</button>
+      <button type="button" data-velocidad="4">4×</button>
+    </div>
+    <label class="linea-tiempo">
+      <span class="visualmente-oculto">Día de la simulación</span>
+      <input id="linea-tiempo" type="range" min="0" max="30" step="0.01" value="0">
+    </label>
+    <output id="dia-actual" class="dia-actual">Día 0,0</output>
+    <button id="btn-reiniciar" class="boton icono" type="button" aria-label="Reiniciar" title="Reiniciar (R)">
+      <span aria-hidden="true">⟲</span>
+    </button>
+    <button id="btn-tema" class="boton icono" type="button" aria-label="Cambiar tema" title="Tema claro u oscuro">
+      <span aria-hidden="true">◐</span>
+    </button>
+    <button id="btn-pantalla" class="boton icono" type="button" aria-label="Modo presentación" title="Modo presentación (F)">
+      <span aria-hidden="true">⛶</span>
+    </button>
+  </div>
+</header>
+
+<main class="tablero">
+  <section class="escenario" aria-label="Comparación de invernaderos">
+    <div class="rejilla" id="rejilla"></div>
+
+    <section class="comparativa" aria-label="Diferencias acumuladas">
+      <header class="comparativa-cabeza">
+        <h2>Diferencia acumulada</h2>
+        <p id="leyenda-deltas">Al día 0,0 · AgroTech frente al control convencional</p>
+      </header>
+      <div class="deltas" id="deltas">
+        <div class="delta" data-delta="agua">
+          <strong>—</strong><span>Agua</span>
+        </div>
+        <div class="delta" data-delta="energia">
+          <strong>—</strong><span>Energía</span>
+        </div>
+        <div class="delta" data-delta="costo">
+          <strong>—</strong><span>Costo</span>
+        </div>
+        <div class="delta" data-delta="rendimiento">
+          <strong>—</strong><span>Rendimiento</span>
+        </div>
+        <div class="delta" data-delta="fuera">
+          <strong>—</strong><span>Fuera de rango</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="grafico" aria-label="Serie del mes">
+      <header class="grafico-cabeza">
+        <div class="grafico-titulo">
+          <h2 id="titulo-grafico">Humedad del sustrato</h2>
+          <p>Serie completa de los dos invernaderos; la franja verde es la banda óptima.</p>
+        </div>
+        <div class="variables" role="group" aria-label="Variable del gráfico">
+          <button type="button" data-variable="theta" class="activa">Humedad</button>
+          <button type="button" data-variable="t_int">Temperatura</button>
+          <button type="button" data-variable="costo_bs">Costo</button>
+        </div>
+      </header>
+      <div class="lienzo-caja">
+        <canvas id="lienzo" role="img" aria-label="Serie mensual de la variable seleccionada"></canvas>
+      </div>
+      <ul class="grafico-leyenda">
+        <li><i class="linea-onoff"></i>Reglas fijas</li>
+        <li><i class="linea-agro"></i>AgroTech</li>
+        <li><i class="franja"></i>Banda óptima</li>
+        <li><i class="marca-dia"></i>Día actual</li>
+      </ul>
+    </section>
+  </section>
+
+  <aside class="laboratorio" id="laboratorio" aria-label="Laboratorio de pruebas">
+    <header class="lab-cabeza">
+      <h2>Laboratorio</h2>
+      <p>Cambia un valor y el mes completo se vuelve a simular con el mismo modelo.</p>
+    </header>
+
+    <p class="lab-estado" id="lab-estado">Cargando el motor…</p>
+
+    <section class="grupo">
+      <h3>Condiciones de la prueba</h3>
+
+      <label class="control">
+        <span>Días simulados <output id="out-dias">30</output></span>
+        <input id="in-dias" type="range" min="7" max="30" step="1" value="30">
+      </label>
+
+      <label class="control">
+        <span>Umbral de riego del control fijo <output id="out-umbral">55 %</output></span>
+        <input id="in-umbral" type="range" min="45" max="70" step="1" value="55">
+      </label>
+
+      <label class="control">
+        <span>Ruido de los sensores <output id="out-ruido">×1</output></span>
+        <input id="in-ruido" type="range" min="0" max="2" step="0.1" value="1">
+      </label>
+
+      <label class="interruptor">
+        <input id="in-hopfield" type="checkbox" checked>
+        <span>Limpiador de Hopfield activo</span>
+      </label>
+    </section>
+
+    <div class="acciones">
+      <button id="btn-ejecutar" class="boton primario" type="button">Ejecutar prueba</button>
+      <button id="btn-reiniciar-lab" class="boton" type="button">Volver a los datos reales</button>
+    </div>
+
+    <section class="grupo">
+      <h3>Pruebas rápidas</h3>
+      <div class="pruebas">
+        <button type="button" data-prueba="tarifa">Tarifa +50 %</button>
+        <button type="button" data-prueba="umbral">Umbral ON/OFF a 45 %</button>
+        <button type="button" data-prueba="luz">Plan de 4 h de luz</button>
+        <button type="button" data-prueba="ruido">Ruido σ = 3, con y sin Hopfield</button>
+      </div>
+    </section>
+
+    <section class="grupo">
+      <h3>Bandas óptimas y costos</h3>
+
+      <label class="control">
+        <span>Temperatura óptima <output id="out-temperatura">19–29 °C</output></span>
+        <div class="doble">
+          <input id="in-tmin" type="range" min="16" max="24" step="1" value="19" aria-label="Temperatura óptima mínima">
+          <input id="in-tmax" type="range" min="25" max="34" step="1" value="29" aria-label="Temperatura óptima máxima">
+        </div>
+      </label>
+
+      <label class="control">
+        <span>Humedad óptima <output id="out-humedad">58–80 %</output></span>
+        <div class="doble">
+          <input id="in-hmin" type="range" min="50" max="66" step="1" value="58" aria-label="Humedad óptima mínima">
+          <input id="in-hmax" type="range" min="72" max="88" step="1" value="80" aria-label="Humedad óptima máxima">
+        </div>
+      </label>
+
+      <label class="control">
+        <span>Tarifa eléctrica <output id="out-tarifa">0,80 Bs/kWh</output></span>
+        <input id="in-tarifa" type="range" min="0.4" max="1.6" step="0.05" value="0.8">
+      </label>
+
+      <label class="control">
+        <span>Precio del agua <output id="out-agua">0,0035 Bs/L</output></span>
+        <input id="in-agua" type="range" min="0.001" max="0.01" step="0.0005" value="0.0035">
+      </label>
+
+      <label class="control">
+        <span>Horas de luz del control fijo <output id="out-luz">3,0 h</output></span>
+        <input id="in-luz" type="range" min="0" max="6" step="0.5" value="3">
+      </label>
+
+      <label class="control">
+        <span>EC del control fijo <output id="out-ec">1,80 mS/cm</output></span>
+        <input id="in-ec" type="range" min="1.4" max="2.2" step="0.05" value="1.8">
+      </label>
+    </section>
+
+    <section class="grupo">
+      <header class="grupo-cabeza">
+        <h3>Bitácora</h3>
+        <button id="btn-csv" class="boton plano" type="button">Descargar CSV</button>
+      </header>
+      <div class="tabla-caja">
+        <table class="bitacora">
+          <thead>
+            <tr><th>Prueba</th><th>Agua</th><th>Costo</th><th>Δ costo</th></tr>
+          </thead>
+          <tbody id="cuerpo-bitacora">
+            <tr class="vacio"><td colspan="4">Todavía no ejecutaste ninguna prueba.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<footer class="pie">
+  <p><strong>Datos:</strong> clima horario real de Santa Cruz de la Sierra (Open-Meteo, noviembre de 2025) y resultados de la corrida documentada en <code>resultados.json</code>.</p>
+  <p><strong>Motor:</strong> __VALIDACION__</p>
+  <p><strong>Teclas:</strong> espacio reproduce o pausa · ← → mueven un día · 1 a 4 cambian la velocidad · R reinicia · F activa el modo presentación.</p>
+</footer>
+
+<template id="tpl-panel">
+  <article class="panel">
+    <header class="panel-cabeza">
+      <div>
+        <h2 data-campo="titulo">—</h2>
+        <p data-campo="subtitulo">—</p>
+      </div>
+      <span class="etiqueta" data-campo="etiqueta">—</span>
+    </header>
+
+    <div class="escena">
+      <svg viewBox="0 0 320 150" class="dibujo" aria-hidden="true">
+        <defs>
+          <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#cfe8f7"></stop>
+            <stop offset="100%" stop-color="#eef7f9"></stop>
+          </linearGradient>
+          <linearGradient id="cubierta" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#d9f0e5" stop-opacity=".85"></stop>
+            <stop offset="100%" stop-color="#bfe3d4" stop-opacity=".55"></stop>
+          </linearGradient>
+        </defs>
+        <rect class="cielo" width="320" height="150" fill="url(#cielo)"></rect>
+        <circle class="sol" cx="60" cy="40" r="13" fill="#f6c453"></circle>
+        <rect class="suelo" y="126" width="320" height="24" fill="#d8cbb4"></rect>
+        <path class="estructura" d="M42 126V80L160 36L278 80V126" fill="url(#cubierta)" stroke="#2f6b52" stroke-width="2.4" stroke-linejoin="round"></path>
+        <path class="detalle" d="M42 80H278" stroke="#2f6b52" stroke-width="1.2" stroke-opacity=".55"></path>
+        <path class="detalle" d="M96 126V57M160 126V36M224 126V57" stroke="#2f6b52" stroke-width="1" stroke-opacity=".28"></path>
+        <g class="plantas" stroke="#2f7d5b" stroke-width="2" fill="none" stroke-linecap="round">
+          <path d="M78 126v-22"></path><path d="M78 112c-7 0-11-5-11-11 6 0 11 4 11 11Z" fill="#3f9d73" stroke="none"></path><path d="M78 108c7 0 11-5 11-11-6 0-11 4-11 11Z" fill="#4fae82" stroke="none"></path>
+          <path d="M110 126v-26"></path><path d="M110 112c-7 0-11-5-11-11 6 0 11 4 11 11Z" fill="#3f9d73" stroke="none"></path><path d="M110 107c7 0 11-5 11-11-6 0-11 4-11 11Z" fill="#4fae82" stroke="none"></path>
+          <path d="M142 126v-22"></path><path d="M142 112c-7 0-11-5-11-11 6 0 11 4 11 11Z" fill="#3f9d73" stroke="none"></path><path d="M142 108c7 0 11-5 11-11-6 0-11 4-11 11Z" fill="#4fae82" stroke="none"></path>
+          <path d="M178 126v-25"></path><path d="M178 112c-7 0-11-5-11-11 6 0 11 4 11 11Z" fill="#3f9d73" stroke="none"></path><path d="M178 107c7 0 11-5 11-11-6 0-11 4-11 11Z" fill="#4fae82" stroke="none"></path>
+          <path d="M210 126v-21"></path><path d="M210 112c-7 0-11-5-11-11 6 0 11 4 11 11Z" fill="#3f9d73" stroke="none"></path><path d="M210 109c7 0 11-5 11-11-6 0-11 4-11 11Z" fill="#4fae82" stroke="none"></path>
+          <path d="M242 126v-24"></path><path d="M242 112c-7 0-11-5-11-11 6 0 11 4 11 11Z" fill="#3f9d73" stroke="none"></path><path d="M242 108c7 0 11-5 11-11-6 0-11 4-11 11Z" fill="#4fae82" stroke="none"></path>
+        </g>
+        <rect class="tinte" width="320" height="150" fill="#f97316" opacity="0"></rect>
+      </svg>
+
+      <dl class="lecturas">
+        <div class="lectura" data-lectura="temp">
+          <dt>Temperatura</dt>
+          <dd data-campo="temp">—</dd>
+          <div class="pista"><span class="banda" data-campo="banda-temp"></span><b class="relleno"></b></div>
+        </div>
+        <div class="lectura" data-lectura="hum">
+          <dt>Humedad</dt>
+          <dd data-campo="hum">—</dd>
+          <div class="pista"><span class="banda" data-campo="banda-hum"></span><b class="relleno"></b></div>
+        </div>
+        <div class="lectura">
+          <dt>pH</dt>
+          <dd data-campo="ph">—</dd>
+        </div>
+        <div class="lectura">
+          <dt>EC</dt>
+          <dd data-campo="ec">—</dd>
+        </div>
+      </dl>
+    </div>
+
+    <ul class="actuadores">
+      <li data-act="agua"><i></i><span>Riego</span></li>
+      <li data-act="ventilador"><i></i><span>Ventilador</span></li>
+      <li data-act="luz"><i></i><span>Luz</span></li>
+      <li data-act="calefactor"><i></i><span>Calefactor</span></li>
+    </ul>
+
+    <dl class="contadores">
+      <div><dt>Agua</dt><dd data-campo="agua">0 L</dd></div>
+      <div><dt>Energía</dt><dd data-campo="energia">0 kWh</dd></div>
+      <div><dt>Costo</dt><dd data-campo="costo">0 Bs</dd></div>
+      <div><dt title="Rendimiento simulado"><span class="largo">Rendimiento</span><span class="corto">Rend.</span></dt><dd data-campo="rendimiento">0 %</dd></div>
+      <div><dt title="Tiempo fuera de rango"><span class="largo">Fuera de rango</span><span class="corto">Fuera</span></dt><dd data-campo="fuera">0 %</dd></div>
+    </dl>
+  </article>
+</template>
+
+<script>window.__DATOS__ = /*__DATOS__*/;</script>
+<script>/*__MOTOR__*/</script>
+<script>/*__UI__*/</script>
+</body>
+</html>
