@@ -1,0 +1,167 @@
+{
+  "rna": {
+    "mae_temperatura_c": 0.7941416501003095,
+    "mae_radiacion_wm2": 56.14814718919584,
+    "mae_persistencia_c": 1.4547602739726027,
+    "mejora_vs_persistencia_pct": 45.41082374130974
+  },
+  "som": {
+    "exactitud_entrenamiento_pct": 99.85119047619048,
+    "exactitud_prueba_pct": 95.60185185185185,
+    "error_cuantizacion": 0.6917936514507698,
+    "error_cuantizacion_inicial": 0.7938591706869134,
+    "etapa_predominante": 1,
+    "etapa_nombre": "floración"
+  },
+  "hopfield": {
+    "tasa_recuperacion_15pct": 95.0,
+    "regla": "proyeccion",
+    "neuronas": 64,
+    "perfiles": [
+      [
+        40.0,
+        5.4
+      ],
+      [
+        40.0,
+        6.0
+      ],
+      [
+        40.0,
+        6.6
+      ],
+      [
+        47.142857142857146,
+        5.4
+      ],
+      [
+        47.142857142857146,
+        6.0
+      ],
+      [
+        47.142857142857146,
+        6.6
+      ],
+      [
+        54.285714285714285,
+        5.4
+      ],
+      [
+        54.285714285714285,
+        6.0
+      ],
+      [
+        54.285714285714285,
+        6.6
+      ],
+      [
+        61.42857142857143,
+        5.4
+      ],
+      [
+        61.42857142857143,
+        6.0
+      ],
+      [
+        61.42857142857143,
+        6.6
+      ],
+      [
+        68.57142857142857,
+        5.4
+      ],
+      [
+        68.57142857142857,
+        6.0
+      ],
+      [
+        68.57142857142857,
+        6.6
+      ],
+      [
+        75.71428571428572,
+        5.4
+      ],
+      [
+        75.71428571428572,
+        6.0
+      ],
+      [
+        75.71428571428572,
+        6.6
+      ],
+      [
+        82.85714285714286,
+        5.4
+      ],
+      [
+        82.85714285714286,
+        6.0
+      ],
+      [
+        82.85714285714286,
+        6.6
+      ],
+      [
+        90.0,
+        5.4
+      ],
+      [
+        90.0,
+        6.0
+      ],
+      [
+        90.0,
+        6.6
+      ]
+    ]
+  },
+  "difusa": {
+    "reglas": 9,
+    "tipo": "Mamdani",
+    "defuzzificacion": "centroide"
+  },
+  "genetico": {
+    "reduccion_costo_pct": 7.0764284968741515,
+    "costo_ga_bs": 68.87030501954173,
+    "costo_referencia_bs": 74.11500000000001,
+    "rendimiento_estimado_ga": 97.44418348021492,
+    "rendimiento_estimado_referencia": 97.44407233337341,
+    "ec_promedio": 1.7045672034718202,
+    "luz_promedio_h": 2.7715729264737154
+  },
+  "comparacion": {
+    "onoff": {
+      "agua_l": 87.74999999999811,
+      "energia_kwh": 87.20833333333529,
+      "costo_agua_bs": 0.3071249999999934,
+      "costo_energia_bs": 69.76666666666823,
+      "costo_nutrientes_bs": 16.19999999999965,
+      "costo_total_bs": 86.27379166666788,
+      "rendimiento": 77.5317394482608,
+      "tiempo_fuera_rango_pct": 35.405092592592595,
+      "tiempo_humedad_optima_pct": 85.60879629629629
+    },
+    "agrotech": {
+      "agua_l": 67.5044367508072,
+      "energia_kwh": 80.25267931562603,
+      "costo_agua_bs": 0.2362655286278252,
+      "costo_energia_bs": 64.20214345250082,
+      "costo_nutrientes_bs": 15.34110483124817,
+      "costo_total_bs": 79.77951381237682,
+      "rendimiento": 80.48586620548149,
+      "tiempo_fuera_rango_pct": 13.199074074074074,
+      "tiempo_humedad_optima_pct": 100.0
+    },
+    "ahorro_agua_pct": 23.071866950645408,
+    "ahorro_energia_pct": 7.975905228142312,
+    "ahorro_costo_pct": 7.527521080078063,
+    "mejora_rendimiento_pct": 3.810216020230099
+  },
+  "ventana_simulacion": {
+    "inicio": "2025-11-01",
+    "fin": "2025-11-30",
+    "dias": 30
+  },
+  "tiempo_ejecucion_s": 194.79032635688782
+}
