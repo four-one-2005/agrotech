@@ -1,17 +1,78 @@
 {
+  "datos": {
+    "fuente": "ERA5 (reanálisis del ECMWF) vía Open-Meteo",
+    "coordenadas": [
+      -17.7833,
+      -63.1821
+    ],
+    "periodo_entrenamiento": [
+      "2025-01-01",
+      "2026-10-31"
+    ],
+    "periodo_simulacion": [
+      "2026-11-01",
+      "2026-11-30"
+    ],
+    "validacion_estacion": {
+      "estacion": "SLVR (Viru Viru), código OMM 852440",
+      "horas_estacion": 695,
+      "horas_comparadas": 691,
+      "temperatura_c": {
+        "n": 691,
+        "media_era5": 26.85,
+        "media_estacion": 27.64,
+        "sesgo": -0.79,
+        "mae": 1.34,
+        "rmse": 1.67
+      },
+      "humedad_relativa": {
+        "n": 691,
+        "media_era5": 73.53,
+        "media_estacion": 76.57,
+        "sesgo": -3.04,
+        "mae": 6.41,
+        "rmse": 8.23
+      },
+      "viento_kmh": {
+        "n": 691,
+        "media_era5": 18.25,
+        "media_estacion": 20.2,
+        "sesgo": -1.94,
+        "mae": 4.96,
+        "rmse": 10.95
+      }
+    }
+  },
   "rna": {
-    "mae_temperatura_c": 0.7941416501003095,
-    "mae_radiacion_wm2": 56.14814718919584,
-    "mae_persistencia_c": 1.4547602739726027,
-    "mejora_vs_persistencia_pct": 45.41082374130974
+    "mae_temperatura_c": 0.8321892554573892,
+    "mae_temperatura_4h_c": 1.0008854521470198,
+    "mae_por_horizonte_c": [
+      0.6322045161223371,
+      0.7884293992241228,
+      0.9072376543360775,
+      1.0008854521470198
+    ],
+    "mae_radiacion_wm2": 45.990034824873185,
+    "mae_persistencia_c": 1.554050279329609,
+    "mejora_vs_persistencia_pct": 46.450300448684224,
+    "capas": [
+      32,
+      16
+    ],
+    "iteraciones": 136
   },
   "som": {
     "exactitud_entrenamiento_pct": 99.85119047619048,
-    "exactitud_prueba_pct": 95.60185185185185,
-    "error_cuantizacion": 0.6917936514507698,
-    "error_cuantizacion_inicial": 0.7938591706869134,
+    "exactitud_prueba_pct": 96.52777777777779,
+    "error_cuantizacion": 0.7196177187659292,
+    "error_cuantizacion_inicial": 0.8109792694159168,
     "etapa_predominante": 1,
-    "etapa_nombre": "floración"
+    "etapa_nombre": "floración",
+    "horas_por_cluster": {
+      "estrés hídrico": 2,
+      "floración": 627,
+      "crecimiento normal": 91
+    }
   },
   "hopfield": {
     "tasa_recuperacion_15pct": 95.0,
@@ -122,46 +183,121 @@
     "defuzzificacion": "centroide"
   },
   "genetico": {
-    "reduccion_costo_pct": 7.0764284968741515,
-    "costo_ga_bs": 68.87030501954173,
-    "costo_referencia_bs": 74.11500000000001,
-    "rendimiento_estimado_ga": 97.44418348021492,
-    "rendimiento_estimado_referencia": 97.44407233337341,
-    "ec_promedio": 1.7045672034718202,
-    "luz_promedio_h": 2.7715729264737154
+    "reduccion_costo_pct": 6.271883534212395,
+    "costo_ga_bs": 76.21501790415518,
+    "costo_referencia_bs": 81.31499999999998,
+    "rendimiento_estimado_ga": 92.88439522450616,
+    "rendimiento_estimado_referencia": 92.8839404957287,
+    "ec_promedio": 1.948804288687622,
+    "ec_objetivo": 1.95,
+    "luz_promedio_h": 2.701887930831787,
+    "etapa": 1,
+    "etapa_nombre": "floración",
+    "kc": 1.05
   },
   "comparacion": {
     "onoff": {
-      "agua_l": 87.74999999999811,
-      "energia_kwh": 87.20833333333529,
-      "costo_agua_bs": 0.3071249999999934,
-      "costo_energia_bs": 69.76666666666823,
+      "agua_l": 8480.0,
+      "agua_drenada_l": 2772.035516113635,
+      "agua_neta_l": 5707.964483886365,
+      "agua_mm": 70.66666666666667,
+      "et_total_mm": 47.94744882968988,
+      "vpd_medio_kpa": 0.8076537074067762,
+      "energia_kwh": 361.49999999996044,
+      "costo_agua_bs": 29.68,
+      "costo_energia_bs": 289.1999999999684,
       "costo_nutrientes_bs": 16.19999999999965,
-      "costo_total_bs": 86.27379166666788,
-      "rendimiento": 77.5317394482608,
-      "tiempo_fuera_rango_pct": 35.405092592592595,
-      "tiempo_humedad_optima_pct": 85.60879629629629
+      "costo_total_bs": 335.07999999996804,
+      "rendimiento": 55.396047971446635,
+      "biomasa_g_m2": 104.70157589758323,
+      "kg_m2": 1.7450262649597206,
+      "tiempo_fuera_rango_pct": 60.638888888888886,
+      "tiempo_fuera_temperatura_pct": 45.59953703703704,
+      "tiempo_fuera_humedad_pct": 25.70138888888889,
+      "tiempo_humedad_optima_pct": 74.29861111111111
+    },
+    "onoff_hopfield": {
+      "agua_l": 8880.0,
+      "agua_drenada_l": 3022.848830877922,
+      "agua_neta_l": 5857.1511691220785,
+      "agua_mm": 74.0,
+      "et_total_mm": 47.94744882968988,
+      "vpd_medio_kpa": 0.8076537074067762,
+      "energia_kwh": 361.49999999996044,
+      "costo_agua_bs": 31.080000000000002,
+      "costo_energia_bs": 289.1999999999684,
+      "costo_nutrientes_bs": 16.19999999999965,
+      "costo_total_bs": 336.479999999968,
+      "rendimiento": 55.280888666449016,
+      "biomasa_g_m2": 104.48391848060042,
+      "kg_m2": 1.7413986413433404,
+      "tiempo_fuera_rango_pct": 68.25231481481481,
+      "tiempo_fuera_temperatura_pct": 45.59953703703704,
+      "tiempo_fuera_humedad_pct": 35.31481481481482,
+      "tiempo_humedad_optima_pct": 64.68518518518519
     },
     "agrotech": {
-      "agua_l": 67.5044367508072,
-      "energia_kwh": 80.25267931562603,
-      "costo_agua_bs": 0.2362655286278252,
-      "costo_energia_bs": 64.20214345250082,
-      "costo_nutrientes_bs": 15.34110483124817,
-      "costo_total_bs": 79.77951381237682,
-      "rendimiento": 80.48586620548149,
-      "tiempo_fuera_rango_pct": 13.199074074074074,
-      "tiempo_humedad_optima_pct": 100.0
+      "agua_l": 7034.830875474474,
+      "agua_drenada_l": 0.0,
+      "agua_neta_l": 7034.830875474474,
+      "agua_mm": 58.62359062895395,
+      "et_total_mm": 58.627506759756635,
+      "vpd_medio_kpa": 0.7833717288089727,
+      "energia_kwh": 353.1504540950224,
+      "costo_agua_bs": 24.62190806416066,
+      "costo_energia_bs": 282.5203632760179,
+      "costo_nutrientes_bs": 17.539238598192217,
+      "costo_total_bs": 324.6815099383708,
+      "rendimiento": 57.55121942840941,
+      "biomasa_g_m2": 108.77496842532821,
+      "kg_m2": 1.812916140422137,
+      "tiempo_fuera_rango_pct": 39.0625,
+      "tiempo_fuera_temperatura_pct": 39.0,
+      "tiempo_fuera_humedad_pct": 0.0625,
+      "tiempo_humedad_optima_pct": 99.9375
     },
-    "ahorro_agua_pct": 23.071866950645408,
-    "ahorro_energia_pct": 7.975905228142312,
-    "ahorro_costo_pct": 7.527521080078063,
-    "mejora_rendimiento_pct": 3.810216020230099
+    "ahorro_agua_pct": 17.042088732612335,
+    "ahorro_energia_pct": 2.309694579512854,
+    "ahorro_costo_pct": 3.103285800882836,
+    "mejora_rendimiento_pct": 3.8904787180371403,
+    "mejora_kg_m2_pct": 3.890478718037146,
+    "aporte_hopfield": {
+      "agua_pct": -4.716981132075472,
+      "energia_pct": 0.0,
+      "costo_pct": -0.4178106720783427,
+      "rendimiento_pct": -0.20788361122254836
+    }
+  },
+  "convergencia": {
+    "60": {
+      "agua_l": 834.7961267540622,
+      "energia_kwh": 42.23860327879935,
+      "costo_total_bs": 38.48846163945954,
+      "rendimiento": 50.59714101657698,
+      "segundos": 1.06925630569458,
+      "dif_max_pct": 0.0
+    },
+    "10": {
+      "agua_l": 834.8951002386959,
+      "energia_kwh": 42.23196116084555,
+      "costo_total_bs": 38.4834943522929,
+      "rendimiento": 50.6489797330851,
+      "segundos": 6.0679545402526855,
+      "dif_max_pct": 0.10245384515132677
+    },
+    "1": {
+      "agua_l": 834.9138773147214,
+      "energia_kwh": 42.22983178912114,
+      "costo_total_bs": 38.48185657467679,
+      "rendimiento": 50.658273277419674,
+      "segundos": 60.2327823638916,
+      "dif_max_pct": 0.12082157136639171
+    }
   },
   "ventana_simulacion": {
-    "inicio": "2025-11-01",
-    "fin": "2025-11-30",
+    "inicio": "2026-11-01",
+    "fin": "2026-11-30",
     "dias": 30
   },
-  "tiempo_ejecucion_s": 194.79032635688782
+  "tiempo_ejecucion_s": 1639.0464990139008
 }

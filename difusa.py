@@ -28,19 +28,19 @@ def _crear_sistema() -> ctrl.ControlSystem:
     ventilador = ctrl.Consequent(VENT, "ventilador")
 
     # Funciones de membresía de entrada
-    humedad["seca"] = fuzz.trapmf(humedad.universe, [20, 20, 52, 62])
-    humedad["optima"] = fuzz.trimf(humedad.universe, [56, 70, 82])
-    humedad["humeda"] = fuzz.trapmf(humedad.universe, [78, 88, 100, 100])
+    humedad["seca"] = fuzz.trapmf(humedad.universe, [20, 20, 45, 60])
+    humedad["optima"] = fuzz.trimf(humedad.universe, [52, 66, 78])
+    humedad["humeda"] = fuzz.trapmf(humedad.universe, [74, 83, 100, 100])
 
     temperatura["fria"] = fuzz.trapmf(temperatura.universe, [5, 5, 18, 22])
     temperatura["confortable"] = fuzz.trimf(temperatura.universe, [20, 24.5, 29])
     temperatura["caliente"] = fuzz.trapmf(temperatura.universe, [27, 31, 45, 45])
 
     # Funciones de membresía de salida
-    agua["nulo"] = fuzz.trapmf(agua.universe, [0.0, 0.0, 0.005, 0.012])
-    agua["bajo"] = fuzz.trimf(agua.universe, [0.008, 0.022, 0.040])
-    agua["medio"] = fuzz.trimf(agua.universe, [0.035, 0.080, 0.140])
-    agua["alto"] = fuzz.trapmf(agua.universe, [0.130, 0.220, 0.400, 0.400])
+    agua["nulo"] = fuzz.trapmf(agua.universe, [0.0, 0.0, 0.002, 0.006])
+    agua["bajo"] = fuzz.trimf(agua.universe, [0.004, 0.014, 0.026])
+    agua["medio"] = fuzz.trimf(agua.universe, [0.010, 0.026, 0.050])
+    agua["alto"] = fuzz.trapmf(agua.universe, [0.050, 0.100, 0.220, 0.220])
 
     ventilador["apagado"] = fuzz.trapmf(ventilador.universe, [0.0, 0.0, 0.010, 0.035])
     ventilador["bajo"] = fuzz.trimf(ventilador.universe, [0.005, 0.025, 0.080])

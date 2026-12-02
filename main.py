@@ -1,8 +1,13 @@
 """Programa principal de AgroTech.
 
-Ejecuta el ciclo completo: carga del clima real, entrenamiento de los cinco
-módulos de inteligencia artificial, simulación comparativa contra el control
-convencional y generación de resultados y figuras.
+Ejecuta el ciclo completo: carga del clima real de Santa Cruz, entrenamiento
+de los cinco módulos de inteligencia artificial, simulación comparativa de
+tres escenarios de control, estudio de convergencia del paso de integración
+y generación de resultados y figuras.
+
+Ventana del proyecto:
+    entrenamiento de la RNA   2025-01-01 a 2026-10-31
+    mes simulado              2026-11-01 a 2026-11-30
 """
 from __future__ import annotations
 
@@ -17,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from difusa import ControladorDifuso
-from genetico import DIAS, optimizar_plan
+from genetico import DIAS, kc_etapa, optimizar_plan
 from hopfield import (LimpiadorLecturas, entrenar_limpiador,
                       evaluar_recuperacion, perfiles_referencia)
 from rna import HISTORIA, HORIZONTE, RedClima, construir_dataset
@@ -30,17 +35,35 @@ RESULTADOS.mkdir(exist_ok=True)
 plt.rcParams.update({"figure.dpi": 130, "font.size": 9,
                      "axes.grid": True, "grid.alpha": 0.3})
 
+MES_INICIO = "2026-11-01"
+MES_FIN = "2026-11-30 23:00"
+CORTE_ENTRENAMIENTO = "2026-10-31 23:00"
+SOM_INICIO = "2025-08-01"
+
+COLUMNAS_CLIMA = ("temperatura_c", "radiacion_wm2", "humedad_relativa",
+                  "viento_kmh", "precipitacion_mm")
+
 
 # --------------------------------------------------------------------------
 # Utilidades
 # --------------------------------------------------------------------------
 def cargar_clima() -> pd.DataFrame:
+    """Serie horaria de ERA5 con relleno lineal de huecos."""
     df = pd.read_csv(RAIZ / "data" / "clima_santacruz.csv", parse_dates=["fecha"])
     df = df.set_index("fecha").sort_index()
-    df[["temperatura_c", "radiacion_wm2", "humedad_relativa"]] = (
-        df[["temperatura_c", "radiacion_wm2", "humedad_relativa"]]
-        .interpolate(limit_direction="both"))
+    presentes = [c for c in COLUMNAS_CLIMA if c in df.columns]
+    df[presentes] = (df[presentes]
+                     .interpolate(limit_direction="both")
+                     .ffill()
+                     .bfill())
     return df
+
+
+def cargar_validacion() -> dict:
+    ruta = RAIZ / "data" / "validacion_estacion.json"
+    if not ruta.exists():
+        return {}
+    return json.loads(ruta.read_text(encoding="utf-8"))
 
 
 def ventana(df: pd.DataFrame, inicio: str, fin: str) -> pd.DataFrame:
@@ -76,14 +99,18 @@ def guardar_datos_panel(df_mes: pd.DataFrame, pron_t_h: np.ndarray,
     """
     datos = {
         "meta": {
-            "inicio": "2025-11-01",
+            "inicio": MES_INICIO,
             "dias": dias,
             "semilla": 5,
             "generado": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "fuente_clima": "ERA5 (Open-Meteo), coordenadas del proyecto",
+            "validacion": "Estación SLVR (Viru Viru), noviembre 2026",
         },
         "clima": {
             "t": [float(v) for v in df_mes["temperatura_c"]],
             "rad": [max(0.0, float(v)) for v in df_mes["radiacion_wm2"]],
+            "hr": [float(v) for v in df_mes["humedad_relativa"]],
+            "viento": [float(v) for v in df_mes["viento_kmh"]],
         },
         "pronostico": {
             "t": [float(v) for v in pron_t_h],
@@ -110,13 +137,16 @@ class ControlRegimen:
     """
 
     def __init__(self, umbral_agua: float, ec: float, horas_luz: float,
-                 histeresis: float = 6.0, umbral_fan: float = 30.0):
+                 histeresis: float = 6.0, umbral_fan: float = 30.0,
+                 kc: float = 0.85):
         self.umbral_agua = umbral_agua
         self.ec_objetivo = ec
         self.horas_luz = horas_luz
         self.histeresis = histeresis
         self.umbral_fan = umbral_fan
+        self.kc = kc
         self.agua = 0.0
+        self.dt_min = 1.0
 
     def decidir(self, minuto: int, dia: int, t_med: float,
                 theta_med: float, ph_med: float) -> dict:
@@ -130,6 +160,7 @@ class ControlRegimen:
             "calefactor": 1.0 if t_med < 19.0 else 0.0,
             "luz": 1.0 if hora < self.horas_luz else 0.0,
             "ec_objetivo": self.ec_objetivo,
+            "kc": self.kc,
         }
 
 
@@ -137,23 +168,25 @@ def generar_dataset_estado(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, li
     """Simula los tres estados del cultivo y devuelve las muestras horarias."""
     escenarios = [
         (0, Parametros(edad_inicial_dias=20.0, theta_inicial=40.0),
-         ControlRegimen(48.0, 1.80, 1.0, histeresis=4.0)),
+         ControlRegimen(48.0, 1.80, 1.0, histeresis=4.0, kc=0.75)),
         (1, Parametros(edad_inicial_dias=45.0, theta_inicial=72.0,
                        ec_inicial=1.95),
-         ControlRegimen(70.0, 1.95, 3.0)),
+         ControlRegimen(70.0, 1.95, 3.0, kc=1.05)),
         (2, Parametros(edad_inicial_dias=5.0, theta_inicial=70.0,
                        ec_inicial=1.60),
-         ControlRegimen(66.0, 1.60, 1.0)),
+         ControlRegimen(66.0, 1.60, 1.0, kc=0.85)),
     ]
     rng = np.random.default_rng(21)
     muestras, etiquetas, bloques = [], [], []
-    inicio = pd.Timestamp("2025-08-01")
+    inicio = pd.Timestamp(SOM_INICIO)
     for etiqueta, parametros, control in escenarios:
         fin = inicio + pd.Timedelta(hours=40 * 24 - 1)
         tramo = df.loc[inicio:fin]
         inicio += pd.Timedelta(days=40)
         clima = Clima(tramo["temperatura_c"].to_numpy(),
-                      tramo["radiacion_wm2"].to_numpy())
+                      tramo["radiacion_wm2"].to_numpy(),
+                      tramo["humedad_relativa"].to_numpy(),
+                      tramo["viento_kmh"].to_numpy())
         simulacion = simular(control, clima, dias=40, p=parametros,
                              semilla=3, guardar_serie=True)
         serie = simulacion["serie"]
@@ -192,9 +225,11 @@ class ControlAgroTech:
         self.plan_ec = plan_ec
         self.plan_luz = plan_luz
         self.etapa_hora = etapa_hora
+        self.kc_etapa = np.array([kc_etapa(i) for i in range(3)])
         self.dia = -1
         self.luz_usada = 0.0
         self.calefactor = 0.0
+        self.dt_min = 1.0
 
     def decidir(self, minuto: int, dia: int, t_med: float,
                 theta_med: float, ph_med: float) -> dict:
@@ -204,17 +239,17 @@ class ControlAgroTech:
 
         agua, ventilador = self.difuso.calcular(theta_med, t_med)
 
-        # Predicción: adelanta la ventilación si se espera calor
-        pronostico = self.pron_t[minuto]
-        if pronostico >= 31.0:
+        # Predicción a 4 h: adelanta la ventilación si se espera calor
+        if self.pron_t[minuto] >= 31.0:
             ventilador = max(ventilador, 0.75)
 
         # Predicción de radiación: refuerza el riego antes de un pico
         agua *= 1.0 + 0.15 * (self.pron_r[minuto] / 1000.0)
 
         # Clúster del SOM: en estrés hídrico se aumenta la ganancia del riego
+        etapa = 2
         if self.etapa_hora is not None:
-            etapa = self.etapa_hora[min(minuto // 60, len(self.etapa_hora) - 1)]
+            etapa = int(self.etapa_hora[min(minuto // 60, len(self.etapa_hora) - 1)])
             if etapa == 0:
                 agua *= 1.25
 
@@ -231,7 +266,7 @@ class ControlAgroTech:
         if (self.luz_usada < objetivo and self.radiacion[minuto] < 250.0
                 and (hora >= 18.0 or hora < 6.0)):
             luz = 1.0
-            self.luz_usada += 1.0
+            self.luz_usada += self.dt_min
 
         return {
             "agua": float(np.clip(agua, 0.0, 1.0)),
@@ -239,6 +274,7 @@ class ControlAgroTech:
             "calefactor": self.calefactor,
             "luz": luz,
             "ec_objetivo": float(self.plan_ec[min(dia, len(self.plan_ec) - 1)]),
+            "kc": float(self.kc_etapa[etapa]),
         }
 
 
@@ -246,19 +282,23 @@ class ControlAgroTech:
 # Figuras
 # --------------------------------------------------------------------------
 def figura_prediccion(real: np.ndarray, pred: np.ndarray, ruta: Path) -> None:
+    horizonte = HORIZONTE - 1
     fig, ejes = plt.subplots(2, 1, figsize=(8, 4.5), sharex=True)
     horas = np.arange(min(168, len(real)))
-    ejes[0].plot(horas, real[horas, 1], color="black", lw=1.2, label="Real (t+2 h)")
-    ejes[0].plot(horas, pred[horas, 1], color="tab:orange", lw=1.0,
-                 label="RNA (t+2 h)")
+    ejes[0].plot(horas, real[horas, horizonte], color="black", lw=1.2,
+                 label="Real (t+4 h)")
+    ejes[0].plot(horas, pred[horas, horizonte], color="tab:orange", lw=1.0,
+                 label="RNA (t+4 h)")
     ejes[0].set_ylabel("Temperatura (°C)")
     ejes[0].legend(loc="upper right", fontsize=8)
-    ejes[1].plot(horas, real[horas, 5], color="black", lw=1.2, label="Real (t+2 h)")
-    ejes[1].plot(horas, pred[horas, 5], color="tab:green", lw=1.0, label="RNA (t+2 h)")
+    ejes[1].plot(horas, real[horas, HORIZONTE + horizonte], color="black", lw=1.2,
+                 label="Real (t+4 h)")
+    ejes[1].plot(horas, pred[horas, HORIZONTE + horizonte], color="tab:green",
+                 lw=1.0, label="RNA (t+4 h)")
     ejes[1].set_ylabel("Radiación (W/m²)")
-    ejes[1].set_xlabel("Horas del conjunto de prueba")
+    ejes[1].set_xlabel("Horas del conjunto de prueba (noviembre de 2026)")
     ejes[1].legend(loc="upper right", fontsize=8)
-    fig.suptitle("Pronóstico de la RNA a 2 horas")
+    fig.suptitle("Pronóstico de la RNA a 4 horas")
     fig.tight_layout()
     fig.savefig(ruta)
     plt.close(fig)
@@ -339,29 +379,50 @@ def figura_ga(historial: np.ndarray, ruta: Path) -> None:
     plt.close(fig)
 
 
-def figura_comparacion(base: dict, agro: dict, ruta: Path) -> None:
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3.6))
+def figura_comparacion(escenarios: dict, ruta: Path) -> None:
+    nombres = list(escenarios)
+    colores = ("tab:gray", "tab:orange", "tab:green")
     indicadores = ["Agua (L)", "Energía (kWh)", "Costo (Bs)"]
     claves = ["agua_l", "energia_kwh", "costo_total_bs"]
+    ancho = 0.8 / len(nombres)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 3.8))
     x = np.arange(len(indicadores))
-    ax1.bar(x - 0.2, [base[c] for c in claves], width=0.4, color="tab:gray",
-            label="ON/OFF")
-    ax1.bar(x + 0.2, [agro[c] for c in claves], width=0.4, color="tab:green",
-            label="AgroTech")
+    for i, (nombre, resultado) in enumerate(escenarios.items()):
+        ax1.bar(x + (i - (len(nombres) - 1) / 2) * ancho,
+                [resultado[c] for c in claves], width=ancho,
+                color=colores[i % len(colores)], label=nombre)
     ax1.set_xticks(x, indicadores)
     ax1.set_title("Consumo y costo del mes")
-    ax1.legend(fontsize=8)
+    ax1.legend(fontsize=7)
 
-    indicadores2 = ["Rendimiento", "Fuera de rango (%)"]
-    claves2 = ["rendimiento", "tiempo_fuera_rango_pct"]
+    indicadores2 = ["Rendimiento\n(índice)", "kg/m²", "Fuera de\nrango (%)"]
+    claves2 = ["rendimiento", "kg_m2", "tiempo_fuera_rango_pct"]
     x2 = np.arange(len(indicadores2))
-    ax2.bar(x2 - 0.2, [base[c] for c in claves2], width=0.4, color="tab:gray",
-            label="ON/OFF")
-    ax2.bar(x2 + 0.2, [agro[c] for c in claves2], width=0.4, color="tab:green",
-            label="AgroTech")
+    for i, (nombre, resultado) in enumerate(escenarios.items()):
+        ax2.bar(x2 + (i - (len(nombres) - 1) / 2) * ancho,
+                [resultado[c] for c in claves2], width=ancho,
+                color=colores[i % len(colores)], label=nombre)
     ax2.set_xticks(x2, indicadores2)
     ax2.set_title("Desempeño del cultivo")
-    ax2.legend(fontsize=8)
+    ax2.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(ruta)
+    plt.close(fig)
+
+
+def figura_convergencia(convergencia: dict, ruta: Path) -> None:
+    pasos = list(convergencia)
+    fig, ax = plt.subplots(figsize=(6.5, 3.2))
+    ax.plot(pasos, [convergencia[p]["agua_l"] for p in pasos], "o-",
+            label="Agua (L)")
+    ax.plot(pasos, [convergencia[p]["energia_kwh"] for p in pasos], "s-",
+            label="Energía (kWh)")
+    ax.plot(pasos, [convergencia[p]["rendimiento"] for p in pasos], "^-",
+            label="Rendimiento (índice)")
+    ax.set_xscale("log")
+    ax.set_xlabel("Paso de integración (s)")
+    ax.set_title("Convergencia del simulador (3 días, sin ruido)")
+    ax.legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(ruta)
     plt.close(fig)
@@ -372,17 +433,27 @@ def figura_comparacion(base: dict, agro: dict, ruta: Path) -> None:
 # --------------------------------------------------------------------------
 def main() -> None:
     inicio = time.time()
-    print("1/8  Cargando clima real de Santa Cruz...")
+    print("1/9  Cargando el clima real de Santa Cruz...")
     df = cargar_clima()
+    validacion = cargar_validacion()
     temp = df["temperatura_c"].to_numpy()
     rad = np.clip(df["radiacion_wm2"].to_numpy(), 0.0, None)
+    print(f"     {len(df)} horas · {df.index.min()} a {df.index.max()}")
+    if validacion:
+        t = validacion["temperatura_c"]
+        print(f"     auditoría SLVR: sesgo {t['sesgo']:+.2f} °C · "
+              f"RMSE {t['rmse']:.2f} °C")
 
-    print("2/8  Entrenando la RNA de pronóstico (backpropagation)...")
+    print("2/9  Entrenando la RNA de pronóstico (backpropagation)...")
     X, y, horas = construir_dataset(temp, rad)
-    indice_noviembre = int(df.index.searchsorted(pd.Timestamp("2025-11-01")))
-    corte = int(np.searchsorted(horas, indice_noviembre))
+    indice_prueba = int(df.index.searchsorted(pd.Timestamp(MES_INICIO)))
+    corte = int(np.searchsorted(horas, indice_prueba))
     modelo = RedClima(semilla=42).entrenar(X[:corte], y[:corte])
     pred_todo = modelo.predecir(X)
+    mae_por_horizonte = [
+        float(np.mean(np.abs(pred_todo[corte:, k] - y[corte:, k])))
+        for k in range(HORIZONTE)
+    ]
     mae_temp = float(np.mean(np.abs(pred_todo[corte:, :HORIZONTE]
                                     - y[corte:, :HORIZONTE])))
     mae_rad = float(np.mean(np.abs(pred_todo[corte:, HORIZONTE:]
@@ -396,9 +467,17 @@ def main() -> None:
     pred_r_h = np.full((len(temp), HORIZONTE), np.nan)
     pred_h[horas] = pred_todo[:, :HORIZONTE]
     pred_r_h[horas] = pred_todo[:, HORIZONTE:]
-    print(f"     MAE temperatura = {mae_temp:.2f} °C | persistencia = {mae_base:.2f} °C")
 
-    print("3/8  Generando datos y entrenando el SOM...")
+    # Pronóstico alineado en el tiempo: la predicción hecha 4 h antes para
+    # cada hora. Es la señal que puede usar un controlador predictivo.
+    pron_t_al = np.full(len(temp), np.nan)
+    pron_r_al = np.full(len(temp), np.nan)
+    pron_t_al[HORIZONTE:] = pred_h[:-HORIZONTE, HORIZONTE - 1]
+    pron_r_al[HORIZONTE:] = pred_r_h[:-HORIZONTE, HORIZONTE - 1]
+    print(f"     MAE temperatura (4 h) = {mae_por_horizonte[-1]:.2f} °C | "
+          f"media 4 h = {mae_temp:.2f} °C | persistencia = {mae_base:.2f} °C")
+
+    print("3/9  Generando datos y entrenando el SOM...")
     p = Parametros()
     X_som, y_som, bloques = generar_dataset_estado(df)
     indices_train, indices_test = [], []
@@ -417,25 +496,27 @@ def main() -> None:
     print(f"     Exactitud SOM (prueba) = {100*exactitud_test:.1f} % | "
           f"error de cuantización = {som.error_cuantizacion:.3f}")
 
-    print("4/8  Evaluando la red de Hopfield...")
+    print("4/9  Evaluando la red de Hopfield...")
     red = entrenar_limpiador()
     recuperacion = evaluar_recuperacion(red, proporcion_ruido=0.15, ensayos=200)
     print(f"     Recuperación con 15 % de ruido = {recuperacion:.1f} %")
 
-    print("5/8  Construyendo el controlador difuso...")
+    print("5/9  Construyendo el controlador difuso...")
     difuso = ControladorDifuso(resolucion=41)
 
-    print("6/8  Simulación preliminar y planificación con el algoritmo genético...")
-    df_mes = ventana(df, "2025-11-01", "2025-11-30 23:00")
+    print("6/9  Simulación preliminar y planificación con el algoritmo genético...")
+    df_mes = ventana(df, MES_INICIO, MES_FIN)
     dias = len(df_mes) // 24
     clima_mes = Clima(df_mes["temperatura_c"].to_numpy(),
-                      df_mes["radiacion_wm2"].to_numpy())
-    rad_min = clima_mes.por_minuto(dias * MINUTOS_DIA)[1]
-    idx_inicio = indice_noviembre
-    pron_t_h = np.nan_to_num(pred_h[idx_inicio:idx_inicio + dias * 24, 1],
-                             nan=df_mes["temperatura_c"].to_numpy()[0])
-    pron_r_h = np.nan_to_num(pred_r_h[idx_inicio:idx_inicio + dias * 24, 1],
-                             nan=0.0)
+                      df_mes["radiacion_wm2"].to_numpy(),
+                      df_mes["humedad_relativa"].to_numpy(),
+                      df_mes["viento_kmh"].to_numpy())
+    rad_min = clima_mes.por_minuto(dias * MINUTOS_DIA)["rad"]
+    idx_inicio = indice_prueba
+    pron_t_h = pron_t_al[idx_inicio:idx_inicio + dias * 24]
+    pron_r_h = np.clip(pron_r_al[idx_inicio:idx_inicio + dias * 24], 0.0, None)
+    pron_t_h = np.nan_to_num(pron_t_h, nan=float(np.mean(df_mes["temperatura_c"])))
+    pron_r_h = np.nan_to_num(pron_r_h, nan=0.0)
     pron_t = np.repeat(pron_t_h, 60)
     pron_r = np.repeat(pron_r_h, 60)
 
@@ -463,30 +544,69 @@ def main() -> None:
                 if np.any(pron_r_h[d * 24:(d + 1) * 24] > 50.0) else [0.0])
         for d in range(dias)]) / 1000.0
     ga = optimizar_plan(rad_norm_dia, etapa, semilla=42)
-    print(f"     Etapa del cultivo (SOM): {['estrés hídrico', 'floración', 'normal'][etapa]}"
-          f" | reducción de costo = {ga['reduccion_costo_pct']:.1f} %")
+    print(f"     Etapa del cultivo (SOM): {ga['etapa_nombre']} (EC objetivo "
+          f"{ga['ec_objetivo']:.2f}, Kc {ga['kc']:.2f}) | reducción de costo "
+          f"= {ga['reduccion_costo_pct']:.1f} %")
 
-    print("7/8  Simulación comparativa de 30 días...")
+    print("7/9  Simulación comparativa de 30 días (tres escenarios)...")
     base = simular(ControlOnOff(p), clima_mes, dias=dias, p=p,
                    semilla=5, guardar_serie=True)
+    base_hop = simular(ControlOnOff(p), clima_mes, dias=dias, p=p,
+                       semilla=5, limpiador=LimpiadorLecturas(red),
+                       guardar_serie=True)
     agro = simular(
         ControlAgroTech(difuso, pron_t, pron_r, rad_min,
                         ga["ec"], ga["luz"], etapa_hora),
         clima_mes, dias=dias, p=p, semilla=5,
         limpiador=LimpiadorLecturas(red), guardar_serie=True)
     np.savez_compressed(RESULTADOS / "serie_onoff.npz", **base["serie"])
+    np.savez_compressed(RESULTADOS / "serie_onoff_hopfield.npz", **base_hop["serie"])
     np.savez_compressed(RESULTADOS / "serie_agrotech.npz", **agro["serie"])
     guardar_datos_panel(df_mes, pron_t_h, pron_r_h, etapa_hora, ga, dias,
                         RESULTADOS / "panel_datos.json")
     diagnosticar(base["serie"], agro["serie"], p, ga)
 
-    print("8/8  Generando figuras y resultados...")
+    print("8/9  Estudio de convergencia del paso de integración...")
+    convergencia = {}
+    for paso in (60, 10, 1):
+        p_conv = Parametros()
+        p_conv.sigma_theta = 0.0
+        p_conv.sigma_ph = 0.0
+        p_conv.sigma_t = 0.0
+        p_conv.sigma_ec = 0.0
+        t0 = time.time()
+        resultado = simular(
+            ControlAgroTech(difuso, pron_t, pron_r, rad_min,
+                            ga["ec"], ga["luz"], etapa_hora),
+            clima_mes, dias=3, p=p_conv, semilla=5, paso_s=paso)
+        convergencia[str(paso)] = {
+            "agua_l": float(resultado["agua_l"]),
+            "energia_kwh": float(resultado["energia_kwh"]),
+            "costo_total_bs": float(resultado["costo_total_bs"]),
+            "rendimiento": float(resultado["rendimiento"]),
+            "segundos": float(time.time() - t0),
+        }
+        print(f"     paso {paso:>2} s: agua {resultado['agua_l']:.1f} L · "
+              f"energía {resultado['energia_kwh']:.2f} kWh · "
+              f"rendimiento {resultado['rendimiento']:.2f} · "
+              f"{time.time() - t0:.1f} s")
+    referencia_60 = convergencia["60"]
+    for paso in ("10", "1"):
+        claves = ("agua_l", "energia_kwh", "costo_total_bs", "rendimiento")
+        convergencia[paso]["dif_max_pct"] = max(
+            abs(convergencia[paso][c] - referencia_60[c]) / abs(referencia_60[c])
+            * 100.0 for c in claves if referencia_60[c])
+    convergencia["60"]["dif_max_pct"] = 0.0
+
+    print("9/9  Generando figuras y resultados...")
     figura_prediccion(y[corte:], pred_todo[corte:],
                       RESULTADOS / "fig_prediccion.png")
     figura_som(som, X_som, y_som, RESULTADOS / "fig_som.png")
     figura_difusa(difuso, RESULTADOS / "fig_difusa.png")
     figura_ga(ga["historial"], RESULTADOS / "fig_ga.png")
-    figura_comparacion(base, agro, RESULTADOS / "fig_comparacion.png")
+    figura_comparacion({"ON/OFF": base, "ON/OFF + Hopfield": base_hop,
+                        "AgroTech": agro}, RESULTADOS / "fig_comparacion.png")
+    figura_convergencia(convergencia, RESULTADOS / "fig_convergencia.png")
 
     # Ejemplo de limpieza de lecturas con Hopfield
     rng = np.random.default_rng(3)
@@ -497,12 +617,29 @@ def main() -> None:
     figura_hopfield(theta_base, theta_ruido, theta_limpio,
                     RESULTADOS / "fig_hopfield.png")
 
+    claves = ("agua_l", "agua_drenada_l", "agua_neta_l", "agua_mm",
+              "et_total_mm", "vpd_medio_kpa", "energia_kwh", "costo_agua_bs",
+              "costo_energia_bs", "costo_nutrientes_bs", "costo_total_bs",
+              "rendimiento", "biomasa_g_m2", "kg_m2",
+              "tiempo_fuera_rango_pct", "tiempo_fuera_temperatura_pct",
+              "tiempo_fuera_humedad_pct", "tiempo_humedad_optima_pct")
     resultados = {
+        "datos": {
+            "fuente": "ERA5 (reanálisis del ECMWF) vía Open-Meteo",
+            "coordenadas": [-17.7833, -63.1821],
+            "periodo_entrenamiento": ["2025-01-01", "2026-10-31"],
+            "periodo_simulacion": [MES_INICIO, "2026-11-30"],
+            "validacion_estacion": validacion,
+        },
         "rna": {
             "mae_temperatura_c": mae_temp,
+            "mae_temperatura_4h_c": mae_por_horizonte[-1],
+            "mae_por_horizonte_c": mae_por_horizonte,
             "mae_radiacion_wm2": mae_rad,
             "mae_persistencia_c": mae_base,
             "mejora_vs_persistencia_pct": mejora,
+            "capas": list(modelo.modelo.hidden_layer_sizes),
+            "iteraciones": int(modelo.modelo.n_iter_),
         },
         "som": {
             "exactitud_entrenamiento_pct": 100 * exactitud,
@@ -510,7 +647,12 @@ def main() -> None:
             "error_cuantizacion": som.error_cuantizacion,
             "error_cuantizacion_inicial": som.error_cuantizacion_inicial,
             "etapa_predominante": int(etapa),
-            "etapa_nombre": ["estrés hídrico", "floración", "crecimiento normal"][etapa],
+            "etapa_nombre": ga["etapa_nombre"],
+            "horas_por_cluster": {
+                "estrés hídrico": int(np.sum(etapa_hora == 0)),
+                "floración": int(np.sum(etapa_hora == 1)),
+                "crecimiento normal": int(np.sum(etapa_hora == 2)),
+            },
         },
         "hopfield": {
             "tasa_recuperacion_15pct": recuperacion,
@@ -526,23 +668,30 @@ def main() -> None:
             "rendimiento_estimado_ga": ga["rendimiento_estimado_ga"],
             "rendimiento_estimado_referencia": ga["rendimiento_estimado_referencia"],
             "ec_promedio": float(np.mean(ga["ec"])),
+            "ec_objetivo": ga["ec_objetivo"],
             "luz_promedio_h": float(np.mean(ga["luz"])),
+            "etapa": ga["etapa"],
+            "etapa_nombre": ga["etapa_nombre"],
+            "kc": ga["kc"],
         },
         "comparacion": {
-            "onoff": {k: base[k] for k in
-                      ("agua_l", "energia_kwh", "costo_agua_bs", "costo_energia_bs",
-                       "costo_nutrientes_bs", "costo_total_bs", "rendimiento",
-                       "tiempo_fuera_rango_pct", "tiempo_humedad_optima_pct")},
-            "agrotech": {k: agro[k] for k in
-                         ("agua_l", "energia_kwh", "costo_agua_bs", "costo_energia_bs",
-                          "costo_nutrientes_bs", "costo_total_bs", "rendimiento",
-                          "tiempo_fuera_rango_pct", "tiempo_humedad_optima_pct")},
+            "onoff": {k: base[k] for k in claves},
+            "onoff_hopfield": {k: base_hop[k] for k in claves},
+            "agrotech": {k: agro[k] for k in claves},
             "ahorro_agua_pct": 100 * (base["agua_l"] - agro["agua_l"]) / base["agua_l"],
             "ahorro_energia_pct": 100 * (base["energia_kwh"] - agro["energia_kwh"]) / base["energia_kwh"],
             "ahorro_costo_pct": 100 * (base["costo_total_bs"] - agro["costo_total_bs"]) / base["costo_total_bs"],
             "mejora_rendimiento_pct": 100 * (agro["rendimiento"] - base["rendimiento"]) / base["rendimiento"],
+            "mejora_kg_m2_pct": 100 * (agro["kg_m2"] - base["kg_m2"]) / base["kg_m2"],
+            "aporte_hopfield": {
+                "agua_pct": 100 * (base["agua_l"] - base_hop["agua_l"]) / base["agua_l"],
+                "energia_pct": 100 * (base["energia_kwh"] - base_hop["energia_kwh"]) / base["energia_kwh"],
+                "costo_pct": 100 * (base["costo_total_bs"] - base_hop["costo_total_bs"]) / base["costo_total_bs"],
+                "rendimiento_pct": 100 * (base_hop["rendimiento"] - base["rendimiento"]) / base["rendimiento"],
+            },
         },
-        "ventana_simulacion": {"inicio": "2025-11-01", "fin": "2025-11-30", "dias": dias},
+        "convergencia": convergencia,
+        "ventana_simulacion": {"inicio": MES_INICIO, "fin": "2026-11-30", "dias": dias},
         "tiempo_ejecucion_s": time.time() - inicio,
     }
     guardar_json(resultados, RESULTADOS / "resultados.json")
@@ -558,16 +707,29 @@ def generar_markdown(r: dict) -> None:
         ("Consumo de energía (kWh)", "energia_kwh", "kWh"),
         ("Costo total del mes (Bs)", "costo_total_bs", "Bs"),
         ("Rendimiento simulado (índice)", "rendimiento", "índice"),
+        ("Cosecha estimada (kg/m²)", "kg_m2", "kg/m²"),
         ("Tiempo fuera de rango (%)", "tiempo_fuera_rango_pct", "%"),
     ]
+    v = r["datos"]["validacion_estacion"].get("temperatura_c", {})
     lineas = [
         "# Resultados de AgroTech",
+        "",
+        "## Datos y validación",
+        "",
+        f"- Fuente del clima: {r['datos']['fuente']}, coordenadas "
+        f"{r['datos']['coordenadas']}.",
+        f"- Periodo de entrenamiento: {r['datos']['periodo_entrenamiento'][0]} a "
+        f"{r['datos']['periodo_entrenamiento'][1]}.",
+        f"- Periodo simulado: {r['datos']['periodo_simulacion'][0]} a "
+        f"{r['datos']['periodo_simulacion'][1]}.",
+        f"- Auditoría con la estación SLVR: sesgo {v.get('sesgo', 0):+.2f} °C, "
+        f"RMSE {v.get('rmse', 0):.2f} °C.",
         "",
         "## Tabla 6. Metas y resultados por módulo",
         "",
         "| Módulo | Métrica | Meta | Resultado |",
         "|---|---|---|---|",
-        f"| RNA | MAE temperatura (°C) | ≤ 1.5 | {r['rna']['mae_temperatura_c']:.2f} |",
+        f"| RNA | MAE temperatura a 4 h (°C) | ≤ 1.5 | {r['rna']['mae_temperatura_4h_c']:.2f} |",
         f"| RNA | Mejora frente a persistencia (%) | > 0 | {r['rna']['mejora_vs_persistencia_pct']:.1f} |",
         f"| SOM | Exactitud frente a etiquetas (%) | ≥ 85 | {r['som']['exactitud_prueba_pct']:.1f} |",
         f"| SOM | Error de cuantización | decreciente | "
@@ -578,22 +740,33 @@ def generar_markdown(r: dict) -> None:
         f"{c['onoff']['tiempo_humedad_optima_pct']:.1f} |",
         f"| Genético | Reducción del costo mensual (%) | > 0 | {r['genetico']['reduccion_costo_pct']:.1f} |",
         "",
-        "## Tabla 7. Comparación ON/OFF vs AgroTech",
+        "## Tabla 7. Comparación de escenarios",
         "",
-        "| Indicador | Control ON/OFF | AgroTech | Diferencia (%) |",
+        "| Indicador | ON/OFF | ON/OFF + Hopfield | AgroTech |",
         "|---|---|---|---|",
     ]
     for nombre, clave, _ in filas:
-        b = c["onoff"][clave]
-        a = c["agrotech"][clave]
-        dif = 100.0 * (a - b) / b if b else 0.0
-        lineas.append(f"| {nombre} | {b:.2f} | {a:.2f} | {dif:+.1f} |")
+        lineas.append(f"| {nombre} | {c['onoff'][clave]:.2f} | "
+                      f"{c['onoff_hopfield'][clave]:.2f} | "
+                      f"{c['agrotech'][clave]:.2f} |")
     lineas += [
         "",
         f"- Ahorro de agua: **{c['ahorro_agua_pct']:.1f} %**",
         f"- Ahorro de energía: **{c['ahorro_energia_pct']:.1f} %**",
         f"- Ahorro de costo total: **{c['ahorro_costo_pct']:.1f} %**",
         f"- Mejora de rendimiento: **{c['mejora_rendimiento_pct']:.1f} %**",
+        f"- Mejora de cosecha: **{c['mejora_kg_m2_pct']:.1f} %**",
+        "",
+        "## Convergencia del paso de integración",
+        "",
+        "| Paso (s) | Agua (L) | Energía (kWh) | Rendimiento | Diferencia máx. (%) |",
+        "|---|---|---|---|---|",
+    ]
+    for paso in ("60", "10", "1"):
+        d = r["convergencia"][paso]
+        lineas.append(f"| {paso} | {d['agua_l']:.2f} | {d['energia_kwh']:.3f} | "
+                      f"{d['rendimiento']:.3f} | {d['dif_max_pct']:.4f} |")
+    lineas += [
         "",
         f"Etapa del cultivo detectada por el SOM: **{r['som']['etapa_nombre']}**",
         f"Plan del AG: EC promedio {r['genetico']['ec_promedio']:.2f} mS/cm, "
@@ -611,8 +784,8 @@ def diagnosticar(serie_base: dict, serie_agro: dict, p: Parametros, ga: dict) ->
         fuera_t = np.mean((t < p.t_opt[0]) | (t > p.t_opt[1])) * 100
         fuera_th = np.mean((th < p.theta_opt[0]) | (th > p.theta_opt[1])) * 100
         horas_luz = np.sum(serie["luz"]) / 60.0
-        kwh_fan = p.p_fan_kw * np.mean(serie["ventilador"]) * len(t) / 60
-        kwh_cal = p.p_calefactor_kw * np.mean(serie["calefactor"]) * len(t) / 60
+        kwh_fan = p.potencia_ventilador_w / 1000.0 * np.mean(serie["ventilador"]) * len(t) / 60
+        kwh_cal = p.potencia_calefactor_w / 1000.0 * np.mean(serie["calefactor"]) * len(t) / 60
         return (f"T[{t.min():.1f},{t.max():.1f}] media {t.mean():.1f} fuera {fuera_t:.0f}% | "
                 f"theta[{th.min():.1f},{th.max():.1f}] media {th.mean():.1f} fuera {fuera_th:.0f}% | "
                 f"fan {np.mean(serie['ventilador']):.2f} cal {np.mean(serie['calefactor']):.2f} "
@@ -629,7 +802,7 @@ def diagnosticar(serie_base: dict, serie_agro: dict, p: Parametros, ga: dict) ->
 def imprimir_resumen(r: dict) -> None:
     c = r["comparacion"]
     print("\n===== RESULTADOS =====")
-    print(f"RNA  MAE = {r['rna']['mae_temperatura_c']:.2f} °C "
+    print(f"RNA  MAE 4 h = {r['rna']['mae_temperatura_4h_c']:.2f} °C "
           f"(mejora {r['rna']['mejora_vs_persistencia_pct']:.1f} % vs persistencia)")
     print(f"SOM  exactitud = {r['som']['exactitud_prueba_pct']:.1f} %")
     print(f"HOP  recuperación = {r['hopfield']['tasa_recuperacion_15pct']:.1f} %")
@@ -642,8 +815,12 @@ def imprimir_resumen(r: dict) -> None:
           f"({c['ahorro_costo_pct']:.1f} % menos)")
     print(f"Rendimiento: {c['onoff']['rendimiento']:.1f} -> {c['agrotech']['rendimiento']:.1f} "
           f"({c['mejora_rendimiento_pct']:.1f} % más)")
+    print(f"Cosecha: {c['onoff']['kg_m2']:.2f} -> {c['agrotech']['kg_m2']:.2f} kg/m² "
+          f"({c['mejora_kg_m2_pct']:.1f} % más)")
     print(f"Fuera de rango: {c['onoff']['tiempo_fuera_rango_pct']:.1f} % -> "
           f"{c['agrotech']['tiempo_fuera_rango_pct']:.1f} %")
+    print(f"Convergencia (1 s vs 60 s): "
+          f"{r['convergencia']['1']['dif_max_pct']:.4f} %")
     print(f"Tiempo total: {r['tiempo_ejecucion_s']:.1f} s")
 
 
