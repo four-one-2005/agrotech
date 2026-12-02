@@ -786,8 +786,8 @@
     bitacora.push({ nombre, opciones, resultado });
     const cuerpo = $("#cuerpo-bitacora");
     cuerpo.innerHTML = bitacora.map((fila) => {
-      const delta = fila.resultado.deltas.costo_pct;
-      const clase = delta < 0 ? "delta-bueno" : "delta-malo";
+      const delta = -fila.resultado.deltas.costo_pct;
+      const clase = delta <= 0 ? "delta-bueno" : "delta-malo";
       return `<tr title="${fila.opciones.dias} días · umbral ${fila.opciones.umbralRiego} % · ruido ×${fila.opciones.escalaRuido}">
         <td>${fila.nombre}</td>
         <td>${numero(fila.resultado.agro.totales.agua_l)} L</td>
@@ -821,7 +821,7 @@
       resultado.onoff.totales.rendimiento, resultado.agro.totales.rendimiento,
       resultado.onoff.totales.tiempo_fuera_rango_pct,
       resultado.agro.totales.tiempo_fuera_rango_pct,
-      resultado.deltas.costo_pct,
+      -resultado.deltas.costo_pct,
     ]);
     const contenido = [cabecera, ...filas]
       .map((fila) => fila.join(";"))
@@ -838,20 +838,32 @@
   /* Pruebas rápidas                                                    */
   /* ------------------------------------------------------------------ */
 
+  function restaurarControles() {
+    for (const [selector, valor] of Object.entries(VALORES_INICIALES)) {
+      $(selector).value = String(valor);
+    }
+    $("#in-hopfield").checked = true;
+    actualizarSalidas();
+  }
+
   const PRUEBAS = {
     tarifa() {
+      restaurarControles();
       fijar("#in-tarifa", 1.2);
       ejecutar("Tarifa +50 %");
     },
     umbral() {
+      restaurarControles();
       fijar("#in-umbral", 45);
       ejecutar("Umbral ON/OFF a 45 %");
     },
     luz() {
+      restaurarControles();
       fijar("#in-luz", 4);
       ejecutar("Plan de 4 h de luz");
     },
     ruido() {
+      restaurarControles();
       fijar("#in-ruido", 1.5);
       $("#in-hopfield").checked = false;
       ejecutar("Ruido σ=3 sin Hopfield", () => {
