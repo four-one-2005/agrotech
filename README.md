@@ -35,23 +35,19 @@ pip install -r requirements.txt
 
 ## Ejecución
 
-El repositorio incluye el clima horario real de Santa Cruz de la Sierra para
-todo 2025 en `data/clima_santacruz.csv`. Para descargarlo de nuevo desde
-Open-Meteo:
+El repositorio incluye el clima horario ERA5 de Santa Cruz de la Sierra desde enero de 2025 hasta noviembre de 2026 (`16 776` horas) en `data/clima_santacruz.csv`, junto con la auditoría frente a la estación oficial de Viru Viru (`SLVR`) en `data/validacion_estacion.json`. Para descargarlo de nuevo desde Open-Meteo e IEM:
 
 ```bash
 python fetch_weather.py
 ```
 
-Para ejecutar el sistema completo (entrenamiento, simulación comparativa,
-figuras y resultados):
+Para ejecutar el sistema completo (entrenamiento, simulación comparativa de 3 escenarios, estudio de convergencia, figuras y resultados):
 
 ```bash
 python main.py
 ```
 
-El ciclo tarda alrededor de 2 minutos en un Intel Core i7-10850H. Al terminar
-se actualizan:
+Al terminar se actualizan:
 
 - `resultados/fig_prediccion.png`
 - `resultados/fig_som.png`
@@ -59,6 +55,7 @@ se actualizan:
 - `resultados/fig_difusa.png`
 - `resultados/fig_ga.png`
 - `resultados/fig_comparacion.png`
+- `resultados/fig_convergencia.png`
 - `resultados/resultados.json`
 - `resultados/resultados.md`
 - `resultados/panel_datos.json` (entradas del panel interactivo)
@@ -73,9 +70,9 @@ pytest -q
 
 El proyecto incluye un panel interactivo autónomo (`panel/panel_agrotech.html`) que funciona sin conexión a internet y permite:
 
-- Reproducir la corrida documentada de 30 días (**Datos reales**), con los mismos totales de `resultados.json`.
+- Reproducir la corrida documentada de 30 días (**Clima real · documentada**), con los mismos totales de `resultados.json`.
 - Modificar parámetros del invernadero, costos, umbrales o ruido de sensores y volver a simular los 30 días en vivo desde el navegador (**Laboratorio**), con bitácora y exportación a CSV.
-- Comparar la humedad, la temperatura o el costo acumulado de los dos controladores en una serie mensual, y alternar tema claro/oscuro o modo presentación.
+- Comparar la humedad, la temperatura, el **VPD (kPa)** o el costo acumulado de los dos controladores en una serie mensual, y alternar tema claro/oscuro o modo presentación.
 
 Para abrirlo basta con hacer doble clic en `panel/panel_agrotech.html`. Atajos: `espacio` reproduce o pausa, `←`/`→` mueven medio día, `1`–`4` cambian la velocidad, `R` reinicia y `F` activa el modo presentación.
 
@@ -87,46 +84,49 @@ python panel/generar_referencia.py  # corrida de referencia sin ruido
 python panel/generar_panel.py       # valida con Node y ensambla el HTML
 ```
 
-`generar_panel.py` ejecuta automáticamente `node panel/validar_motor.js` (requiere Node.js) y aborta si el motor JavaScript diverge del simulador en Python. La validación compara 36 totales en dos escenarios sin ruido, 60 puntos de la superficie difusa y 300 lecturas del limpiador de Hopfield; la diferencia máxima medida se imprime en el pie del panel.
+`generar_panel.py` ejecuta automáticamente `node panel/validar_motor.js` (requiere Node.js) y aborta si el motor JavaScript diverge del simulador en Python. La validación compara 52 totales en dos escenarios sin ruido (balance térmico + FAO-56), 60 puntos de la superficie difusa y 300 lecturas del limpiador de Hopfield; la diferencia máxima medida se imprime en el pie del panel.
 
 ## Datos meteorológicos
 
-- Fuente: [Open-Meteo](https://open-meteo.com/) (API histórica)
-- Ubicación: Santa Cruz de la Sierra, Bolivia (-17.7833, -63.1821)
-- Periodo: 1 de enero a 31 de diciembre de 2025, resolución horaria
-- Variables: temperatura a 2 m, radiación solar global y humedad relativa
+- **Motor de simulación:** reanálisis **ERA5** del ECMWF vía [Open-Meteo](https://open-meteo.com/) (API histórica), coordenadas de Santa Cruz de la Sierra (`-17.7833, -63.1821`), periodo `2025-01-01` a `2026-11-30` (`16 776` horas). Variables: temperatura a 2 m, humedad relativa, radiación solar global y viento a 10 m.
+- **Auditoría de datos:** estación oficial del aeropuerto Viru Viru (**SLVR**, OMM `852440`, vía Iowa Environmental Mesonet). En noviembre de 2026 (`691` horas emparejadas), ERA5 presentó un sesgo térmico de `−0,79 °C` (`RMSE = 1,67 °C`), que se declara como incertidumbre de entrada.
 
-La RNA se entrena con enero–octubre de 2025 y se evalúa con noviembre, sin
-fuga de información del futuro. La simulación comparativa usa el mes completo
-de noviembre de 2025.
+La RNA se entrena con enero de 2025 – octubre de 2026 y se evalúa con noviembre de 2026, sin fuga de información del futuro. La simulación comparativa usa el mes completo de noviembre de 2026.
 
-## Resultados de la última ejecución
+## Resultados de la última ejecución (v2 — noviembre de 2026)
 
 ### Metas por módulo
 
 | Módulo | Métrica | Meta | Resultado |
 |---|---|---|---|
-| RNA | MAE de temperatura (°C) | ≤ 1.5 | **0.79** |
-| RNA | Mejora frente a persistencia (%) | > 0 | **45.4** |
-| SOM | Exactitud frente a etiquetas (%) | ≥ 85 | **95.6** |
-| SOM | Error de cuantización | decreciente | **0.692** (inicial 0.794) |
-| Hopfield | Recuperación con 15 % de ruido (%) | ≥ 90 | **95.0** |
-| Difusa | Humedad en rango óptimo (%) | > ON/OFF | **100.0 vs 85.6** |
-| Genético | Reducción del costo mensual (%) | > 0 | **7.1** |
+| RNA | MAE de temperatura a 4 h (°C) | ≤ 1,5 | **1,00** (0,83 promedio) |
+| RNA | Mejora frente a persistencia (%) | > 0 | **46,5** |
+| SOM | Exactitud frente a etiquetas (%) | ≥ 85 | **96,5** |
+| SOM | Error de cuantización | decreciente | **0,720** (inicial 0,811) |
+| Hopfield | Recuperación con 15 % de ruido (%) | ≥ 90 | **95,0** |
+| Difusa | Humedad en rango óptimo (%) | > ON/OFF | **99,9 vs 74,3** |
+| Genético | Reducción del costo mensual (%) | > 0 | **6,3** |
 
-### Comparación ON/OFF vs AgroTech (noviembre de 2025)
+### Comparación de escenarios (noviembre de 2026)
 
-| Indicador | Control ON/OFF | AgroTech | Diferencia |
-|---|---|---|---|
-| Consumo de agua (L) | 87.75 | 67.50 | −23.1 % |
-| Consumo de energía (kWh) | 87.21 | 80.25 | −8.0 % |
-| Costo total del mes (Bs) | 86.27 | 79.78 | −7.5 % |
-| Rendimiento simulado (índice) | 77.53 | 80.49 | +3.8 % |
-| Tiempo fuera de rango (%) | 35.41 | 13.20 | −62.7 % |
+| Indicador | ON/OFF | ON/OFF + Hopfield | AgroTech | AgroTech vs ON/OFF |
+|---|---|---|---|---|
+| Consumo de agua (L) | 8 480,00 | 8 880,00 | 7 034,83 | **−17,0 %** |
+| Consumo de energía (kWh) | 361,50 | 361,50 | 353,15 | **−2,3 %** |
+| Costo total del mes (Bs) | 335,08 | 336,48 | 324,68 | **−3,1 %** |
+| Rendimiento simulado (índice) | 55,40 | 55,28 | 57,55 | **+3,9 %** |
+| Cosecha estimada (kg/m²) | 1,75 | 1,74 | 1,81 | **+3,9 %** |
+| Tiempo fuera de rango (%) | 60,64 | 68,25 | 39,06 | **−35,6 %** |
 
-La etapa detectada por el SOM fue **floración**. El plan del algoritmo
-genético promedió EC = 1.70 mS/cm y 2.77 h/día de luz artificial, frente al
-plan fijo de referencia de EC = 1.80 mS/cm y 3.00 h/día.
+### Convergencia del paso de integración (3 días)
+
+| Paso (s) | Agua (L) | Energía (kWh) | Rendimiento | Diferencia máx. (%) |
+|---|---|---|---|---|
+| 60 | 834,80 | 42,239 | 50,597 | 0,0000 |
+| 10 | 834,90 | 42,232 | 50,649 | 0,1025 |
+| 1 | 834,91 | 42,230 | 50,658 | **0,1208** |
+
+La etapa detectada por el SOM fue **floración** (`Kc = 1,05`). El plan del algoritmo genético, conectado al objetivo de EC del clúster SOM (`1,95 mS/cm`), promedió `EC = 1,95 mS/cm` y `2,70 h/día` de luz artificial.
 
 ## Estructura del proyecto
 
