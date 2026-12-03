@@ -49,6 +49,7 @@ python main.py
 
 Al terminar se actualizan:
 
+- `resultados/fig_arquitectura.png`
 - `resultados/fig_prediccion.png`
 - `resultados/fig_som.png`
 - `resultados/fig_hopfield.png`

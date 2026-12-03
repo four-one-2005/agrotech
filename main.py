@@ -18,6 +18,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.patches import FancyBboxPatch, Patch
 import numpy as np
 import pandas as pd
 
@@ -350,7 +351,14 @@ def figura_hopfield(theta_real: np.ndarray, theta_ruido: np.ndarray,
     plt.close(fig)
 
 
-def figura_difusa(difuso: ControladorDifuso, ruta: Path) -> None:
+def figura_difusa(ruta: Path, resolucion: int = 161) -> None:
+    """Superficies de control con una malla fina solo para visualización.
+
+    La simulación usa la superficie de 41 x 41 nodos (pasos de 1 °C); aquí se
+    refina a 0,25 °C para que la transición del ventilador se aprecie como una
+    rampa continua y no como un escalón.
+    """
+    difuso = ControladorDifuso(resolucion=resolucion)
     h, t, agua, ventilador = difuso.superficie()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3.6))
     c1 = ax1.pcolormesh(h, t, agua, shading="auto", cmap="Blues")
@@ -380,33 +388,113 @@ def figura_ga(historial: np.ndarray, ruta: Path) -> None:
 
 
 def figura_comparacion(escenarios: dict, ruta: Path) -> None:
-    nombres = list(escenarios)
-    colores = ("tab:gray", "tab:orange", "tab:green")
-    indicadores = ["Agua (L)", "Energía (kWh)", "Costo (Bs)"]
-    claves = ["agua_l", "energia_kwh", "costo_total_bs"]
-    ancho = 0.8 / len(nombres)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 3.8))
-    x = np.arange(len(indicadores))
-    for i, (nombre, resultado) in enumerate(escenarios.items()):
-        ax1.bar(x + (i - (len(nombres) - 1) / 2) * ancho,
-                [resultado[c] for c in claves], width=ancho,
-                color=colores[i % len(colores)], label=nombre)
-    ax1.set_xticks(x, indicadores)
-    ax1.set_title("Consumo y costo del mes")
-    ax1.legend(fontsize=7)
+    """Variación porcentual de cada escenario respecto del control ON/OFF.
 
-    indicadores2 = ["Rendimiento\n(índice)", "kg/m²", "Fuera de\nrango (%)"]
-    claves2 = ["rendimiento", "kg_m2", "tiempo_fuera_rango_pct"]
-    x2 = np.arange(len(indicadores2))
-    for i, (nombre, resultado) in enumerate(escenarios.items()):
-        ax2.bar(x2 + (i - (len(nombres) - 1) / 2) * ancho,
-                [resultado[c] for c in claves2], width=ancho,
-                color=colores[i % len(colores)], label=nombre)
-    ax2.set_xticks(x2, indicadores2)
-    ax2.set_title("Desempeño del cultivo")
-    ax2.legend(fontsize=7)
-    fig.tight_layout()
+    Se usa una rejilla de 2 x 3 con un eje por indicador para que las
+    diferencias pequeñas (energía, costo, rendimiento) no queden aplastadas
+    por el consumo de agua. Los valores absolutos están en la Tabla 7.
+    """
+    referencia = escenarios["ON/OFF"]
+    nombres = [n for n in escenarios if n != "ON/OFF"]
+    colores = {"ON/OFF + Hopfield": "tab:orange", "AgroTech": "tab:green"}
+    metricas = [
+        ("Agua", "agua_l"),
+        ("Energía", "energia_kwh"),
+        ("Costo", "costo_total_bs"),
+        ("Rendimiento", "rendimiento"),
+        ("kg/m²", "kg_m2"),
+        ("Fuera de rango", "tiempo_fuera_rango_pct"),
+    ]
+    fig, ejes = plt.subplots(2, 3, figsize=(10, 5.6))
+    for ax, (titulo, clave) in zip(ejes.ravel(), metricas):
+        valores = [(escenarios[n][clave] / referencia[clave] - 1.0) * 100.0
+                   for n in nombres]
+        barras = ax.bar(range(len(nombres)), valores, width=0.55,
+                        color=[colores[n] for n in nombres])
+        ax.axhline(0.0, color="black", lw=0.8)
+        ax.set_title(titulo, fontsize=10)
+        ax.set_xticks(range(len(nombres)), ["Hopfield", "AgroTech"],
+                      fontsize=8)
+        ax.set_ylabel("% vs ON/OFF", fontsize=8)
+        ax.tick_params(axis="y", labelsize=8)
+        ax.grid(axis="x", visible=False)
+        margen = max(abs(v) for v in valores) * 0.25 + 1.0
+        ax.set_ylim(min(0.0, min(valores)) - margen,
+                    max(0.0, max(valores)) + margen)
+        for barra, valor in zip(barras, valores):
+            alto = barra.get_height()
+            ax.annotate(f"{valor:+.1f} %",
+                        xy=(barra.get_x() + barra.get_width() / 2, alto),
+                        xytext=(0, 3 if alto >= 0 else -3),
+                        textcoords="offset points", ha="center",
+                        va="bottom" if alto >= 0 else "top",
+                        fontsize=8, fontweight="bold")
+    manejadores = [Patch(color=colores[n], label=n) for n in nombres]
+    fig.suptitle("Variación porcentual respecto del control ON/OFF",
+                 fontsize=11)
+    fig.legend(handles=manejadores, loc="upper center",
+               bbox_to_anchor=(0.5, 0.945), ncol=2, frameon=False,
+               fontsize=9)
+    fig.tight_layout(rect=(0, 0, 1, 0.91))
     fig.savefig(ruta)
+    plt.close(fig)
+
+
+def figura_arquitectura(ruta: Path) -> None:
+    """Diagrama de bloques de la arquitectura general (Figura 1)."""
+    fig, ax = plt.subplots(figsize=(10, 6.5))
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 6.5)
+    ax.axis("off")
+
+    def caja(x, y, ancho, alto, texto):
+        ax.add_patch(FancyBboxPatch(
+            (x, y), ancho, alto,
+            boxstyle="round,pad=0.02,rounding_size=0.08",
+            linewidth=1.4, edgecolor="black", facecolor="#e8e8e8"))
+        ax.text(x + ancho / 2, y + alto / 2, texto, ha="center",
+                va="center", fontsize=11.5, linespacing=1.45)
+
+    def flecha(x1, y1, x2, y2):
+        ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
+                    arrowprops=dict(arrowstyle="-|>", color="black",
+                                    lw=1.6, shrinkA=0, shrinkB=0))
+
+    def polilinea(puntos):
+        """Polilínea con punta de flecha en el último tramo."""
+        for (x1, y1), (x2, y2) in zip(puntos[:-2], puntos[1:-1]):
+            ax.plot([x1, x2], [y1, y2], color="black", lw=1.6,
+                    solid_capstyle="butt")
+        flecha(*puntos[-2], *puntos[-1])
+
+    caja(0.30, 5.20, 2.45, 0.85,
+         "Sensores del\ninvernadero\n(humedad, pH, T, CE)")
+    caja(3.60, 5.20, 2.50, 0.85, "Red de Hopfield\nLimpieza de lecturas")
+    caja(6.90, 5.20, 2.60, 0.85,
+         "SOM\nClúster del cultivo\n(estrés / floración / normal)")
+    caja(0.30, 3.50, 2.45, 0.85, "Servicio\nmeteorológico")
+    caja(3.30, 3.30, 3.00, 1.05,
+         "RNA (Backpropagation)\nPredicción 4 h\nT exterior y radiación")
+    caja(0.90, 1.35, 3.40, 1.10,
+         "Lógica difusa\nControl inmediato (pasos de 60 s)\nAgua y ventilador")
+    caja(5.55, 1.35, 3.75, 1.10,
+         "Algoritmo genético\nPlan mensual de nutrientes\ny luz artificial")
+    caja(3.60, 0.30, 2.85, 0.65, "Actuadores:\nválvulas, extractores, luz")
+
+    flecha(2.75, 5.625, 3.60, 5.625)
+    flecha(6.10, 5.625, 6.90, 5.625)
+    flecha(2.75, 3.925, 3.30, 3.925)
+    polilinea([(3.60, 5.20), (3.05, 4.95), (3.05, 2.45)])
+    flecha(3.65, 3.30, 2.80, 2.45)
+    flecha(4.95, 3.30, 3.80, 2.45)
+    flecha(6.30, 4.20, 7.20, 5.20)
+    flecha(6.10, 3.30, 7.05, 2.45)
+    flecha(8.20, 5.20, 7.90, 2.45)
+    flecha(3.30, 1.35, 4.15, 0.95)
+    flecha(7.15, 1.35, 5.95, 0.95)
+
+    fig.tight_layout(pad=0.2)
+    fig.savefig(ruta, dpi=160, facecolor="white")
     plt.close(fig)
 
 
@@ -602,11 +690,12 @@ def main() -> None:
     figura_prediccion(y[corte:], pred_todo[corte:],
                       RESULTADOS / "fig_prediccion.png")
     figura_som(som, X_som, y_som, RESULTADOS / "fig_som.png")
-    figura_difusa(difuso, RESULTADOS / "fig_difusa.png")
+    figura_difusa(RESULTADOS / "fig_difusa.png")
     figura_ga(ga["historial"], RESULTADOS / "fig_ga.png")
     figura_comparacion({"ON/OFF": base, "ON/OFF + Hopfield": base_hop,
                         "AgroTech": agro}, RESULTADOS / "fig_comparacion.png")
     figura_convergencia(convergencia, RESULTADOS / "fig_convergencia.png")
+    figura_arquitectura(RESULTADOS / "fig_arquitectura.png")
 
     # Ejemplo de limpieza de lecturas con Hopfield
     rng = np.random.default_rng(3)
