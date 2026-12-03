@@ -17,6 +17,7 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.patheffects as patheffects
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, Patch
 import numpy as np
@@ -456,10 +457,13 @@ def figura_arquitectura(ruta: Path) -> None:
         ax.text(x + ancho / 2, y + alto / 2, texto, ha="center",
                 va="center", fontsize=11.5, linespacing=1.45)
 
-    def flecha(x1, y1, x2, y2):
+    def flecha(x1, y1, x2, y2, halo=False):
+        efectos = ([patheffects.withStroke(linewidth=4.0, foreground="white")]
+                   if halo else None)
         ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
                     arrowprops=dict(arrowstyle="-|>", color="black",
-                                    lw=1.6, shrinkA=0, shrinkB=0))
+                                    lw=1.6, shrinkA=0, shrinkB=0,
+                                    path_effects=efectos))
 
     def polilinea(puntos):
         """Polilínea con punta de flecha en el último tramo."""
@@ -473,7 +477,7 @@ def figura_arquitectura(ruta: Path) -> None:
     caja(3.60, 5.20, 2.50, 0.85, "Red de Hopfield\nLimpieza de lecturas")
     caja(6.90, 5.20, 2.60, 0.85,
          "SOM\nClúster del cultivo\n(estrés / floración / normal)")
-    caja(0.30, 3.50, 2.45, 0.85, "Servicio\nmeteorológico")
+    caja(0.30, 3.50, 2.05, 0.85, "Servicio\nmeteorológico")
     caja(3.30, 3.30, 3.00, 1.05,
          "RNA (Backpropagation)\nPredicción 4 h\nT exterior y radiación")
     caja(0.90, 1.35, 3.40, 1.10,
@@ -484,15 +488,17 @@ def figura_arquitectura(ruta: Path) -> None:
 
     flecha(2.75, 5.625, 3.60, 5.625)
     flecha(6.10, 5.625, 6.90, 5.625)
-    flecha(2.75, 3.925, 3.30, 3.925)
-    polilinea([(3.60, 5.20), (3.05, 4.95), (3.05, 2.45)])
-    flecha(3.65, 3.30, 2.80, 2.45)
-    flecha(4.95, 3.30, 3.80, 2.45)
-    flecha(6.30, 4.20, 7.20, 5.20)
+    polilinea([(3.60, 5.20), (2.55, 5.00), (2.55, 2.45)])
+    flecha(3.65, 3.30, 3.30, 2.45)
+    flecha(4.95, 3.30, 3.75, 2.45)
+    polilinea([(7.35, 5.20), (7.35, 4.70), (2.90, 4.70), (2.90, 2.45)])
     flecha(6.10, 3.30, 7.05, 2.45)
     flecha(8.20, 5.20, 7.90, 2.45)
     flecha(3.30, 1.35, 4.15, 0.95)
     flecha(7.15, 1.35, 5.95, 0.95)
+    # Se dibuja al final (y con halo) para que cruce por encima de las dos
+    # verticales que bajan hacia la lógica difusa y no parezca una conexión.
+    flecha(2.35, 3.925, 3.30, 3.925, halo=True)
 
     fig.tight_layout(pad=0.2)
     fig.savefig(ruta, dpi=160, facecolor="white")
