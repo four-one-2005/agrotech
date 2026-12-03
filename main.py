@@ -423,7 +423,8 @@ def figura_comparacion(escenarios: dict, ruta: Path) -> None:
                     max(0.0, max(valores)) + margen)
         for barra, valor in zip(barras, valores):
             alto = barra.get_height()
-            ax.annotate(f"{valor:+.1f} %",
+            etiqueta = f"{valor:+.1f}".replace("-", "\u2212").replace(".", ",")
+            ax.annotate(f"{etiqueta} %",
                         xy=(barra.get_x() + barra.get_width() / 2, alto),
                         xytext=(0, 3 if alto >= 0 else -3),
                         textcoords="offset points", ha="center",
